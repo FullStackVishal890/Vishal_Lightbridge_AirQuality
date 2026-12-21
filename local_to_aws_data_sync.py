@@ -1,59 +1,64 @@
+"""Legacy MongoDB-to-AWS sync script (currently disabled in main.py)."""
+
 import mysql.connector
-from datetime import datetime
+
+from config_loader import ConfigError, load_config
+import database_mongo as local_db
 import gvl
-import database as local_db
+from logger_setup import get_logger
+
+_logger = get_logger("local_to_aws_data_sync")
 
 
-def sync_records():
+def sync_records() -> None:
+    """Sync records from local MongoDB to AWS MySQL using credentials from config.json."""
+    aws_db = None
+    mycursor = None
     try:
-      aws_db = mysql.connector.connect(
-        host="claypot-db-instance.ci3ywfy1btrn.ap-south-1.rds.amazonaws.com",
-        user="claypot_db_user",
-        password="Claypot#2202$",
-        database="claypot_db"
-      )
+        cfg = load_config()
+        db_params = dict(cfg.get("aws_sync_database") or cfg["database"])
+        db_params.setdefault("connection_timeout", 10)
 
-      mycursor = aws_db.cursor()
+        aws_db = mysql.connector.connect(**db_params)
+        mycursor = aws_db.cursor()
 
-      records = local_db.get_all_records()
-      print('records to be synced with server')
-      print('------------------------------')
+        records = local_db.get_all_records()
+        sql = (
+            "INSERT INTO server_monitoring "
+            "(client_id,zone_id,device_id,device_name,param_id,param_name,"
+            "value,dt,setpoint_low,setpoint_high,isAlarm) "
+            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)"
+        )
 
-      
+        for x in records:
+            record_id = x["_id"]
+            val = (
+                gvl.client_id,
+                gvl.zone_id,
+                x["device_id"],
+                x["device_name"],
+                x["param_id"],
+                x["param_name"],
+                x["value"],
+                x["dt"],
+                x["setpoint_low"],
+                x["setpoint_high"],
+                x["isAlarm"],
+            )
+            mycursor.execute(sql, val)
+            aws_db.commit()
+            local_db.delete_record_by_id(record_id)
 
-      for x in records:
-        
-        # print(x)
-        record_id = x['_id']
-        device_id = x['device_id']
-        device_name = x['device_name']
-        param_id = x['param_id']
-        param_name = x['param_name']
-        value = x['value']
-        dt = x['dt']
-        setpoint_low = x['setpoint_low']
-        setpoint_high = x['setpoint_high']
-        isAlarm = x['isAlarm']
-
-        # COMMENT THIS LATER
-        # device_id = 100
-
-        # INSERTING RECORD INTO MYSQL DATABASE
-        sql = "INSERT INTO server_monitoring (client_id,zone_id,device_id,device_name,param_id,param_name,value,dt,setpoint_low,setpoint_high,isAlarm)"
-        sql = sql +" VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)"
-        val = (gvl.client_id,gvl.zone_id,device_id,device_name,param_id,param_name,value,dt,setpoint_low,setpoint_high,isAlarm)
-        mycursor.execute(sql, val)
-        aws_db.commit()
-        print(mycursor.rowcount, "record inserted.")
-
-        local_db.delete_record_by_id(record_id)
-
-      mycursor.close()
-      aws_db = None
-
-    except mysql.connector.Error as err:
-      print("Error while conencting and inserting data into AWS database")
-      print(err)
-      
-
-#insert_param_record()
+    except (mysql.connector.Error, ConfigError, KeyError) as err:
+        _logger.error(f"Error while syncing MongoDB records to AWS database: {err}")
+    finally:
+        if mycursor is not None:
+            try:
+                mycursor.close()
+            except Exception:
+                pass
+        if aws_db is not None:
+            try:
+                aws_db.close()
+            except Exception:
+                pass

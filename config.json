@@ -1,0 +1,21 @@
+{
+  "database": {
+    "host": "your-rds-endpoint.amazonaws.com",
+    "user": "your_db_user",
+    "password": "CHANGE_ME",
+    "database": "your_db_name"
+  },
+  "mqtt": {
+    "server_url": "your-mqtt-broker-host",
+    "port": 1883,
+    "user": "your_mqtt_user",
+    "pass": "CHANGE_ME",
+    "use_tls": false
+  },
+  "local_mysql_migration": {
+    "host": "localhost",
+    "user": "root",
+    "password": "CHANGE_ME",
+    "database": "lightbridge_db"
+  }
+}

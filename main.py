@@ -1,166 +1,184 @@
-from xmlrpc.client import TRANSPORT_ERROR
-import pyads
+"""Main worker loop for Lightbridge Air Quality monitoring."""
+
+from datetime import datetime
 import json
 import os
-
-import threading
-# import local_db as db
-# import web_service as ws
-import mqtt_service as mqtt
-import json
-import gvl
-import plc
-import random
-import web_service as ws
-import requests
-import database as db
-from datetime import datetime
+import signal
+import sys
 import time
-# import os
-# import local_to_aws_data_sync as syncer
+from typing import Any, Dict, List, Optional, Tuple
 
-import sys, os
-sys.path.append(os.path.join(os.path.dirname(__file__), '..', 'telegram'))
-# print(sys.path)
-try:
-    print("will try to import telegram")
-    import telegram_send_message
-    print("telegram imported and connected")
-except Exception as e:
-    print("Telegram Exception:")
-    print(e)
-    print("telegram exception ended")
+from config_loader import ConfigError
+from instance_lock import SingleInstanceLock
+from logger_setup import RateLimitedLogger, get_logger
+
+import database as db
+import gvl
+import mqtt_service as mqtt
+import plc
+
+PROJECT_DIR = os.path.dirname(os.path.abspath(__file__))
+HEARTBEAT_FILE = os.path.join(PROJECT_DIR, "data", "heartbeat.txt")
+
+_intervals = gvl.config.get("intervals", {})
+READ_INTERVAL_SECONDS = float(_intervals.get("reading_seconds", 600.0))        # 10-minute reading interval
+CLOUD_SYNC_INTERVAL_SECONDS = float(_intervals.get("upload_seconds", 420.0))   # 7-minute cloud upload interval
+MQTT_RETRY_INTERVAL_SECONDS = float(_intervals.get("mqtt_retry_seconds", 30.0))
+LOOP_SLEEP_SECONDS = float(_intervals.get("loop_sleep_seconds", 2.0))
+
+_logger = get_logger("main")
+_rate_logger = RateLimitedLogger(cooldown_seconds=300.0)
+_running = True
 
 
-web_send_counter=300
-web_send_threshold = 300
-dbWritten = False
+def _handle_signal(signum: int, frame: Any) -> None:
+    """Handle SIGINT/SIGTERM for graceful shutdown."""
+    global _running
+    _logger.info(f"Received signal {signum}; shutting down...")
+    _running = False
 
-dbAQILastWriteYear = None
-dbAQILastWriteMonth = None
-dbAQILastWriteDay = None
-dbAQILastWriteHour = None
-dbAQILastWriteMinute = None
 
-def data_retrieval_repeater():
-    global dbWritten
-    global web_send_counter
-    global web_send_threshold
+def write_heartbeat(heartbeat_path: str = HEARTBEAT_FILE) -> None:
+    """Update heartbeat timestamp file so the supervisor can detect freezes."""
+    try:
+        os.makedirs(os.path.dirname(heartbeat_path), exist_ok=True)
+        tmp_path = f"{heartbeat_path}.tmp"
+        with open(tmp_path, "w", encoding="utf-8") as fh:
+            fh.write(f"{time.time():.3f}\n")
+        os.replace(tmp_path, heartbeat_path)
+    except OSError as exc:
+        _rate_logger.error(_logger, "heartbeat", f"Failed to write heartbeat: {exc}")
 
-    global dbAQILastWriteYear
-    global dbAQILastWriteMonth
-    global dbAQILastWriteDay
-    global dbAQILastWriteHour
-    global dbAQILastWriteMinute
 
-    while True:
-        dt = datetime.now()
-        
-        # print(web_send_counter)
-        
-        complete_database_set = []
-        field_list = []
-        value_list = []
+def collect_device_type_readings(device_type: Dict[str, Any]) -> Dict[str, Any]:
+    """Read all controllers for a given device_type and build the MQTT/DB payload."""
+    mqtt_obj: Dict[str, Any] = {
+        "device_type": device_type["device_type"],
+        "items": [],
+    }
+    for controller in device_type.get("controllers", []):
+        items = plc.read_controller_items(controller, port=gvl.controller_port)
+        mqtt_obj["items"].extend(items)
+        write_heartbeat()
+    return {
+        "device_type": device_type["device_type"],
+        "data": mqtt_obj,
+    }
 
-        mqtt_obj = {"device_type" : gvl.parameter_list[0]["device_type"],"items" : []}
 
+def save_readings_locally(
+    all_payloads: List[Dict[str, Any]],
+    sqlite_path: str = db.DEFAULT_SQLITE_PATH,
+) -> int:
+    """Persist collected readings to local SQLite first."""
+    saved = 0
+    batch_ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    for payload in all_payloads:
+        items = payload.get("data", {}).get("items", [])
+        for meter in items:
+            record = dict(meter)
+            record["dttm"] = batch_ts
+            if db.insert_record(record, sqlite_path=sqlite_path) is not None:
+                saved += 1
+    return saved
+
+
+def run_cycle(
+    now: float,
+    last_read_time: Optional[float],
+    last_sync_time: float,
+    last_mqtt_retry: float,
+    read_interval: float = READ_INTERVAL_SECONDS,
+    sync_interval: float = CLOUD_SYNC_INTERVAL_SECONDS,
+    sqlite_path: str = db.DEFAULT_SQLITE_PATH,
+    heartbeat_path: str = HEARTBEAT_FILE,
+) -> tuple:
+    """Execute one iteration of the main loop using elapsed-time scheduling.
+
+    Returns updated (last_read_time, last_sync_time, last_mqtt_retry).
+    """
+    write_heartbeat(heartbeat_path)
+
+    due_read = last_read_time is None or (now - last_read_time) >= read_interval
+    due_mqtt = bool(gvl.sendMqttData)
+
+    if due_read or due_mqtt:
+        all_payloads: List[Tuple[Dict[str, Any], Dict[str, Any]]] = []
         for device_type in gvl.parameter_list:
-            data_sendable = {
-                "device_type" : device_type["device_type"],
-                "data" : {}
-                }
+            data_sendable = collect_device_type_readings(device_type)
+            all_payloads.append((device_type, data_sendable))
+
+        if due_read:
+            saved = save_readings_locally(
+                [p for _, p in all_payloads], sqlite_path=sqlite_path
+            )
+            _logger.info(f"Saved {saved} reading(s) to local SQLite.")
+            last_read_time = now
+
+        if due_mqtt:
+            for device_type, data_sendable in all_payloads:
+                topic = device_type["mqtt_topic"]
+                mqtt.publish(topic, json.dumps(data_sendable))
+                _logger.info(f"Published on-demand MQTT payload to '{topic}'.")
+            gvl.sendMqttData = False
+
+    if (now - last_sync_time) >= sync_interval:
+        db.sync_pending_to_cloud(sqlite_path=sqlite_path)
+        last_sync_time = now
+
+    if (now - last_mqtt_retry) >= MQTT_RETRY_INTERVAL_SECONDS:
+        mqtt.ensure_connected()
+        last_mqtt_retry = now
+
+    write_heartbeat(heartbeat_path)
+    return last_read_time, last_sync_time, last_mqtt_retry
 
 
-            complete_database_data = []
-            # aqi_complete_database_data = []
+def main() -> int:
+    """Entry point for the Lightbridge Air Quality worker."""
+    lock = SingleInstanceLock("LightbridgeAirQualityWorker")
+    if not lock.acquire():
+        _logger.error("Another instance of Lightbridge Air Quality worker is already running.")
+        return 1
 
-            for controller in gvl.parameter_list[0]["controllers"]:
-            
+    signal.signal(signal.SIGINT, _handle_signal)
+    signal.signal(signal.SIGTERM, _handle_signal)
 
-                    # print("==========>",controller['controller_net_id'])
-                    # print("Port ======",gvl.controller_port)
-                    plcObj = pyads.Connection(controller["controller_net_id"], gvl.controller_port)
-                    plcObj.open()
-                    # print("PLC OBJ",plcObj)
-                
-                    for item in controller['items']:
-                        # item_table_data = {"meter_id" : item["id"],"meter_name" : item["name"]}
-                        item_table_data = {"aq_id" : item["id"],"aq_name" : item["name"]}
-                        
-                        
-       ##################   
-                        mqtt_item_data = {"aq_id" : item["id"], "aq_name" : item["name"], "parameters" : {}}
-                        item_table_data = {}
-                        field_list = []
-                        value_list = []
+    try:
+        _logger.info("Starting Lightbridge Air Quality worker...")
+        write_heartbeat()
+        plc.check_controller_availability()
+        mqtt.connect()
 
-                        for param in item["parameters"]:
-                            try:
-                                # x = param["default_value"]
-                                x = plcObj.read_by_name("GVL_AQI."+param["PLCVariableName"], param["PLCVariableDataType"])
-                                # print("x:==>", x) 
-                                parameter_data = {param["MQTTVariableName"]: x}
+        last_read_time: Optional[float] = None
+        last_sync_time = time.monotonic()
+        last_mqtt_retry = time.monotonic()
 
-                                # print("Para____data", parameter_data)
-                                
-                                # Add parameter data to mqtt_item_data["parameters"]
-                                # print("@@@@",mqtt_item_data["parameters"][param["MQTTVariableName"]] )
-                                mqtt_item_data["parameters"][param["MQTTVariableName"]] = x 
-                                
-                                if param["dbWrite"] and "columnName" in param:
-                                    item_table_data[param["columnName"]] = x
-                                    field_list.append(param["columnName"])
-                                    value_list.append(x)
-                            except Exception as e:
-                                print(f"Error reading {param['PLCVariableName']}: {e}")
+        while _running:
+            try:
+                now = time.monotonic()
+                last_read_time, last_sync_time, last_mqtt_retry = run_cycle(
+                    now,
+                    last_read_time,
+                    last_sync_time,
+                    last_mqtt_retry,
+                )
+            except Exception as exc:
+                _rate_logger.error(
+                    _logger, "main_loop", f"Unexpected error in main loop: {exc}"
+                )
+            time.sleep(LOOP_SLEEP_SECONDS)
+    finally:
+        mqtt.disconnect()
+        lock.release()
+        _logger.info("Lightbridge Air Quality worker stopped.")
 
-                        # print("=+=+=>",mqtt_item_data)
-
-       #########################              
-   
-                        mqtt_obj["items"].append(mqtt_item_data)
-                        # print("***--->",mqtt_item_data)
-
-                        if item.get("dbWrite"):
-                            complete_database_set.append(item_table_data)
-                        # print("mqtttobject==>",mqtt_obj)  
-                        data_sendable["data"] = mqtt_obj  
-
-                        complete_database_data.append(item_table_data)
-                        # print("Cooomplete=-=-=-=>",mqtt_obj['items'])
-            # check_interne7_and_insert(data)  
-            if(dt.minute%10==0):
-                if(dbWritten==False):
-                    db.transfer_and_delete_data(db.local_conn_params, db.cloud_conn_params, db.local_table, db.cloud_table)
-
-                    for meter in mqtt_obj['items']:     
-                    # print("$$$$$====>",meter)
-                          
-                        db.insert_record(meter)
-                        dbWritten = True
-            else:
-                dbWritten = False
-
-            # print("Data==",data_sendable)
-            # mqtt.publish(device_type['mqtt_topic'],json.dumps(data_sendable))
-
-            if gvl.sendMqttData == True:
-                print("sending one mqtt data")
-                mqtt.publish(device_type['mqtt_topic'],json.dumps(data_sendable))
-                print("Data==",data_sendable)
-                gvl.sendMqttData = False
-
-           
-            
-        time.sleep(2)
-
-        # threading.Timer(2, data_retrieval_repeater).start()
+    return 0
 
 
-# if ws.get_zone_data():
-plc.check_controller_availability()
-mqtt.connect()
-data_retrieval_repeater()
-input("")
-
-
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except ConfigError as exc:
+        _logger.critical(f"Configuration error: {exc}")
+        sys.exit(2)

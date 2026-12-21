@@ -1,50 +1,35 @@
-import json
 import pyads
-import json
-import os
 
+from config_loader import ConfigError, load_config
+from logger_setup import get_logger
+
+_logger = get_logger("gvl")
 
 client_id = 15
-location_id=7
-zone_id=11
-zone_name=''
-
+location_id = 7
+zone_id = 11
+zone_name = ''
 
 sendMqttData = False
-#controller_net_id="5.103.235.210.1.1"
-controller_port = 851 # use 801 for tc2, use 851 for tc3
-plc_val_prefix = '.' # use . for tc2, use .GVL for tc3
+controller_port = 851  # use 801 for tc2, use 851 for tc3
+plc_val_prefix = '.'  # use . for tc2, use .GVL for tc3
 
-# mqtt_broker_details = {
-#     'server_url' : 'mqtt://fortuitous-optician.cloudmqtt.com',
-#     'user' : 'geopcxoy',
-#     'pass' : 'osn07Rx4Eu-C',
-#     'port' : 1883,
-#     'ssl_port' : 8883,
-#     'websockets_port' : 443
-# }
-# Current project directory
-PROJECT_DIR = os.path.dirname(os.path.abspath(__file__))
+try:
+    config = load_config()
+except ConfigError as exc:
+    _logger.critical(str(exc))
+    raise
 
-# Parent directory where config.json is located
-PARENT_DIR = os.path.dirname(PROJECT_DIR)
-
-# External config.json path
-CONFIG_JSON_PATH = os.path.join(PARENT_DIR, "config.json")
-
-
-# Load configuration
-with open(CONFIG_JSON_PATH, "r") as file:
-    config = json.load(file)
-
+_plc_cfg = config.get("plc", {})
+controller_port = int(_plc_cfg.get("controller_port", controller_port))
+plc_val_prefix = str(_plc_cfg.get("plc_val_prefix", plc_val_prefix))
 
 # ============================================================
 # MQTT CONFIGURATION
 # ============================================================
 
 mqtt_broker_details = config["mqtt"]
-
-print("✅ MQTT configuration loaded successfully")
+_logger.info("Configuration loaded successfully")
   
 
 

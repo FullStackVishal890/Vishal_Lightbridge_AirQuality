@@ -1,153 +1,209 @@
-import paho.mqtt.client as mqtt
-import os, urllib.parse as urlparse
-import time
+"""MQTT client service for on-demand data publishing and PLC control commands."""
+
 import json
-import gvl
-import plc
 import ssl
+from typing import Any, Optional
+import paho.mqtt.client as mqtt
+
+import gvl
+from logger_setup import RateLimitedLogger, get_logger
+import plc
+
+_logger = get_logger("mqtt")
+_rate_logger = RateLimitedLogger(cooldown_seconds=300.0)
+
+_is_connected = False
+_tls_configured = False
+_loop_started = False
 
 
-def handle_message(topic,payload):
-
-    if(topic == "lightbridgeAirQuality-ask"):
-        print("request for data from client....")
-        if(payload=='send-data'):
-            gvl.sendMqttData = True
-    
-    if topic == 'octopus-fan-command':
-        payload = payload.replace("'", "\"")
-        # print(payload)
-        obj = json.loads(payload)
-        print(obj["command"])
-        gvl.fan_mode = obj["mode"]
-        print(gvl.fan_mode)
-
-        if gvl.fan_mode==1:
-            print(obj["command"])
-            plc.toggle_fan(obj["command"])
+def _create_mqtt_client() -> mqtt.Client:
+    """Create a paho-mqtt Client compatible with both paho-mqtt 1.x and 2.x."""
+    if hasattr(mqtt, "CallbackAPIVersion"):
+        return mqtt.Client(mqtt.CallbackAPIVersion.VERSION1)
+    return mqtt.Client()
 
 
-    if topic == 'quantumPeripheralLightsCommand':
-        print(payload)
+def handle_message(topic: str, payload: str) -> None:
+    """Dispatch incoming MQTT command messages safely."""
+    try:
+        if topic == "lightbridgeAirQuality-ask":
+            _logger.info("Received on-demand data request from MQTT client.")
+            if payload == "send-data":
+                gvl.sendMqttData = True
 
-        if(payload == 'setLightingManual'):
-            plc.setLightingAuto(False)
+        elif topic == "octopus-fan-command":
+            normalized = payload.replace("'", '"')
+            obj = json.loads(normalized)
+            gvl.fan_mode = obj["mode"]
+            if gvl.fan_mode == 1:
+                plc.toggle_fan(obj["command"])
 
-        if(payload == 'setLightingAuto'):
-            plc.setLightingAuto(True)
-
-        if(payload=='group15On'):
-            plc.startLightGroup(15)
-
-        elif(payload=='group15Off'):
-            plc.stopLightGroup(15)
-
-        elif(payload=='group16On'):
-            plc.startLightGroup(16)
-
-        elif(payload=='group16Off'):
-            plc.stopLightGroup(16)
-
-        elif(payload=='group17On'):
-            plc.startLightGroup(17)
-
-        elif(payload=='group17Off'):
-            plc.stopLightGroup(17)
-
-# Define event callbacks
-def on_connect(client, userdata, flags, rc):
-    print("rc: " + str(rc))
-    mqttc.subscribe("lightbridgeAirQuality-ask", 0)
-    mqttc.subscribe("quantumPeripheralLightsCommand", 0)
-
-def on_disconnect(client, userdata, rc):
-    print("disconnected...")
-    connect()
-
-def on_message(client, obj, msg):
-    print(msg.topic + " " + str(msg.qos) + " " + str(msg.payload))
-    handle_message(msg.topic,msg.payload.decode('utf-8'))
+        elif topic == "quantumPeripheralLightsCommand":
+            if payload == "setLightingManual":
+                plc.setLightingAuto(False)
+            elif payload == "setLightingAuto":
+                plc.setLightingAuto(True)
+            elif payload == "group15On":
+                plc.startLightGroup(15)
+            elif payload == "group15Off":
+                plc.stopLightGroup(15)
+            elif payload == "group16On":
+                plc.startLightGroup(16)
+            elif payload == "group16Off":
+                plc.stopLightGroup(16)
+            elif payload == "group17On":
+                plc.startLightGroup(17)
+            elif payload == "group17Off":
+                plc.stopLightGroup(17)
+    except (json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
+        _rate_logger.error(
+            _logger,
+            f"bad_payload:{topic}",
+            f"Invalid MQTT payload on '{topic}': {exc}",
+        )
+    except Exception as exc:
+        _rate_logger.error(
+            _logger,
+            f"handle:{topic}",
+            f"Error handling MQTT message on '{topic}': {exc}",
+        )
 
 
-def on_publish(client, obj, mid):
+def on_connect(client: Any, userdata: Any, flags: Any, rc: int) -> None:
+    """Subscribe to command topics on successful broker connection."""
+    global _is_connected
+    if rc == 0:
+        _is_connected = True
+        _rate_logger.clear(_logger, "mqtt_connect", recovery_message="MQTT connected.")
+        client.subscribe("lightbridgeAirQuality-ask", 0)
+        client.subscribe("quantumPeripheralLightsCommand", 0)
+    else:
+        _is_connected = False
+        _rate_logger.error(
+            _logger,
+            "mqtt_connect",
+            f"MQTT connection refused with rc={rc}",
+        )
+
+
+def on_disconnect(client: Any, userdata: Any, rc: int) -> None:
+    """Track unexpected MQTT disconnects without blocking the network thread."""
+    global _is_connected
+    _is_connected = False
+    if rc != 0:
+        _rate_logger.error(
+            _logger,
+            "mqtt_disconnect",
+            f"Unexpected MQTT disconnect (rc={rc}); paho loop will auto-reconnect.",
+        )
+
+
+def on_message(client: Any, obj: Any, msg: Any) -> None:
+    """Decode incoming MQTT payload and pass to handle_message()."""
+    try:
+        payload = msg.payload.decode("utf-8", errors="replace")
+        handle_message(msg.topic, payload)
+    except Exception as exc:
+        _rate_logger.error(
+            _logger,
+            "mqtt_on_message",
+            f"Failed to process incoming MQTT message: {exc}",
+        )
+
+
+def on_publish(client: Any, obj: Any, mid: int) -> None:
+    """Handle publish acknowledgement."""
     pass
-    # print("mid: " + str(mid))
-
-def on_subscribe(client, obj, mid, granted_qos):
-    print("Subscribed: " + str(mid) + " " + str(granted_qos))
-
-def on_log(client, obj, level, string):
-    print(string)
 
 
+def on_subscribe(client: Any, obj: Any, mid: int, granted_qos: Any) -> None:
+    """Log topic subscription confirmation."""
+    _logger.info(f"MQTT subscribed (mid={mid}, qos={granted_qos})")
 
-mqttc = mqtt.Client()
-# Assign event callbacks
+
+mqttc = _create_mqtt_client()
 mqttc.on_message = on_message
 mqttc.on_connect = on_connect
+mqttc.on_disconnect = on_disconnect
 mqttc.on_publish = on_publish
 mqttc.on_subscribe = on_subscribe
-# Uncomment to enable debug messages
-#mqttc.on_log = on_log
 
-# print(mqttc.on_connect)
 
-def connect():
+def _configure_client_security() -> None:
+    """Configure credentials and TLS BEFORE connect() is called."""
+    global _tls_configured
+    details = gvl.mqtt_broker_details
+    mqttc.username_pw_set(details["user"], details["pass"])
 
-    print('trying to connect to MQTT...')
-   
-    url_str = gvl.mqtt_broker_details["server_url"]
-    print(url_str)
-    url = urlparse.urlparse(url_str)
+    use_tls = bool(details.get("use_tls")) or int(details.get("port", 1883)) == 8883
+    if use_tls and not _tls_configured:
+        mqttc.tls_set(tls_version=ssl.PROTOCOL_TLSv1_2)
+        _tls_configured = True
 
-    # # Connect
-    # # mqttc.username_pw_set(gvl.mqtt_broker_details["user"], gvl.mqtt_broker_details["pass"])
-    # # mqttc.connect(url.hostname, gvl.mqtt_broker_details["port"])
-    # mqttc.connect(gvl.mqtt_broker_details["server_url"], gvl.mqtt_broker_details["port"])
-    # mqttc.username_pw_set(gvl.mqtt_broker_details["user"], gvl.mqtt_broker_details["pass"])
-    # mqttc.tls_set(tls_version=ssl.PROTOCOL_TLSv1_2)
 
-    # mqttc.loop_start()
-    isMqttConnected = False
-   
-    while not isMqttConnected:
-        try:
-            # Set username and password for MQTT
-            mqttc.username_pw_set(gvl.mqtt_broker_details["user"], gvl.mqtt_broker_details["pass"])
+def connect() -> bool:
+    """Attempt non-blocking MQTT connection so local PLC/SQLite never stalls on internet loss."""
+    global _loop_started
+    details = gvl.mqtt_broker_details
+    host = details["server_url"]
+    port = int(details["port"])
 
-            # Establish the MQTT connection
-            mqttc.connect(gvl.mqtt_broker_details["server_url"], gvl.mqtt_broker_details["port"])
-            mqttc.tls_set(tls_version=ssl.PROTOCOL_TLSv1_2)
-           
-            # Start the MQTT client loop
+    try:
+        _configure_client_security()
+        mqttc.reconnect_delay_set(min_delay=5, max_delay=60)
+        mqttc.connect(host, port, keepalive=60)
+        if not _loop_started:
             mqttc.loop_start()
-           
-            isMqttConnected = True  # Successfully connected
-           
-       
-        except Exception as e:
-            print(f"...unable to connect to MQTT. Error: {e}")
-            time.sleep(10)  # Retry after waiting for 10 seconds
-            isMqttConnected = False  # Retry connection
-
-# topic = url.path[1:] or 'octopus'
-
-def subscribe(topic):
-    # Start subscribe, with QoS level 0
-    mqttc.subscribe(topic, 0)
-    
-
-def publish(topic,message):
-    # Publish a message
-    # print(message)
-    mqttc.publish(topic, message)
+            _loop_started = True
+        _logger.info(f"MQTT connect initiated to {host}:{port}")
+        return True
+    except Exception as exc:
+        _rate_logger.error(
+            _logger,
+            "mqtt_connect",
+            f"Unable to connect to MQTT broker {host}:{port}: {exc}",
+        )
+        return False
 
 
+def ensure_connected() -> bool:
+    """Retry MQTT connection if currently disconnected."""
+    if _is_connected:
+        return True
+    return connect()
 
 
+def subscribe(topic: str) -> None:
+    """Subscribe to an MQTT topic."""
+    try:
+        mqttc.subscribe(topic, 0)
+    except Exception as exc:
+        _rate_logger.error(_logger, f"sub:{topic}", f"MQTT subscribe failed: {exc}")
 
-# Continue the network loop, exit when an error occurs
-# rc = 0
-# while rc == 0:
-#     rc = mqttc.loop()
-# print("rc: " + str(rc))
+
+def publish(topic: str, message: str) -> bool:
+    """Publish a message to an MQTT topic safely."""
+    try:
+        info = mqttc.publish(topic, message)
+        return info.rc == mqtt.MQTT_ERR_SUCCESS
+    except Exception as exc:
+        _rate_logger.error(
+            _logger,
+            f"pub:{topic}",
+            f"MQTT publish failed on '{topic}': {exc}",
+        )
+        return False
+
+
+def disconnect() -> None:
+    """Cleanly stop MQTT loop and disconnect."""
+    global _loop_started, _is_connected
+    try:
+        if _loop_started:
+            mqttc.loop_stop()
+            _loop_started = False
+        mqttc.disconnect()
+        _is_connected = False
+    except Exception:
+        pass

@@ -1,0 +1,143 @@
+"""Rotating logging setup with secret redaction and error rate-limiting."""
+
+import logging
+from logging.handlers import RotatingFileHandler
+import os
+import re
+import time
+from typing import Dict, Optional, Tuple
+
+
+PROJECT_DIR = os.path.dirname(os.path.abspath(__file__))
+DEFAULT_LOG_DIR = os.path.join(PROJECT_DIR, "logs")
+DEFAULT_LOG_FILE = os.path.join(DEFAULT_LOG_DIR, "lightbridge_airquality.log")
+
+_SECRET_PATTERN = re.compile(
+    r"(?i)(password|passwd|pass|pwd|secret|token)\s*[:=]\s*(['\"]?)([^'\",\s}]+)\2"
+)
+
+
+def redact_secrets(text: str) -> str:
+    """Mask password-like key/value pairs so credentials never appear in logs."""
+    return _SECRET_PATTERN.sub(r"\1=***", text)
+
+
+class _ControllerDefaultFilter(logging.Filter):
+    """Ensure every LogRecord has a 'controller' attribute and redacted message."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if not hasattr(record, "controller"):
+            record.controller = "-"
+        if isinstance(record.msg, str):
+            record.msg = redact_secrets(record.msg)
+        if record.args:
+            if isinstance(record.args, tuple):
+                record.args = tuple(
+                    redact_secrets(a) if isinstance(a, str) else a for a in record.args
+                )
+            elif isinstance(record.args, dict):
+                record.args = {
+                    k: redact_secrets(v) if isinstance(v, str) else v
+                    for k, v in record.args.items()
+                }
+        return True
+
+
+def setup_logging(
+    log_file: str = DEFAULT_LOG_FILE,
+    level: int = logging.INFO,
+    max_bytes: int = 5 * 1024 * 1024,
+    backup_count: int = 5,
+) -> logging.Logger:
+    """Configure root logger with rotating file handler and console output."""
+    os.makedirs(os.path.dirname(log_file), exist_ok=True)
+
+    root_logger = logging.getLogger("lightbridge")
+    root_logger.setLevel(level)
+
+    if root_logger.handlers:
+        return root_logger
+
+    formatter = logging.Formatter(
+        "%(asctime)s | %(levelname)s | %(name)s | %(controller)s | %(message)s",
+        datefmt="%Y-%m-%d %H:%M:%S",
+    )
+    default_filter = _ControllerDefaultFilter()
+
+    file_handler = RotatingFileHandler(
+        log_file, maxBytes=max_bytes, backupCount=backup_count, encoding="utf-8"
+    )
+    file_handler.setFormatter(formatter)
+    file_handler.addFilter(default_filter)
+
+    console_handler = logging.StreamHandler()
+    console_handler.setFormatter(formatter)
+    console_handler.addFilter(default_filter)
+
+    root_logger.addHandler(file_handler)
+    root_logger.addHandler(console_handler)
+    return root_logger
+
+
+def get_logger(module_name: str, controller: str = "-") -> logging.LoggerAdapter:
+    """Return a LoggerAdapter bound to a module name and optional controller."""
+    setup_logging()
+    base = logging.getLogger(f"lightbridge.{module_name}")
+    return logging.LoggerAdapter(base, {"controller": controller})
+
+
+class RateLimitedLogger:
+    """Suppress repeated identical error messages until cooldown expires or state recovers."""
+
+    def __init__(self, cooldown_seconds: float = 300.0) -> None:
+        self.cooldown_seconds = cooldown_seconds
+        self._state: Dict[Tuple[str, str], Dict[str, object]] = {}
+
+    def error(
+        self,
+        logger: logging.LoggerAdapter,
+        key: str,
+        message: str,
+        controller: str = "-",
+    ) -> bool:
+        """Log an error if new or past cooldown; returns True if logged."""
+        now = time.monotonic()
+        state_key = (controller, key)
+        entry = self._state.get(state_key)
+
+        if entry is None:
+            self._state[state_key] = {
+                "last_logged": now,
+                "suppressed": 0,
+                "last_msg": message,
+            }
+            logger.error(message, extra={"controller": controller})
+            return True
+
+        elapsed = now - float(entry["last_logged"])
+        if elapsed >= self.cooldown_seconds or entry["last_msg"] != message:
+            suppressed = int(entry["suppressed"])
+            suffix = f" (repeated {suppressed} time(s) since last log)" if suppressed > 0 else ""
+            entry["last_logged"] = now
+            entry["suppressed"] = 0
+            entry["last_msg"] = message
+            logger.error(f"{message}{suffix}", extra={"controller": controller})
+            return True
+
+        entry["suppressed"] = int(entry["suppressed"]) + 1
+        return False
+
+    def clear(
+        self,
+        logger: Optional[logging.LoggerAdapter],
+        key: str,
+        controller: str = "-",
+        recovery_message: Optional[str] = None,
+    ) -> None:
+        """Clear error state on recovery and optionally log a recovery notice."""
+        state_key = (controller, key)
+        entry = self._state.pop(state_key, None)
+        if entry is not None and logger is not None and recovery_message:
+            suppressed = int(entry["suppressed"])
+            suffix = f" (after {suppressed} suppressed error(s))" if suppressed > 0 else ""
+            logger.info(f"{recovery_message}{suffix}", extra={"controller": controller})

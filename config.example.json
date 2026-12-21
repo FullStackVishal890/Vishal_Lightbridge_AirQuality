@@ -1,0 +1,71 @@
+{
+  "database": {
+    "host": "CHANGE_ME",
+    "user": "CHANGE_ME",
+    "password": "CHANGE_ME",
+    "database": "CHANGE_ME"
+  },
+  "mqtt": {
+    "server_url": "CHANGE_ME",
+    "port": 1883,
+    "user": "CHANGE_ME",
+    "pass": "CHANGE_ME",
+    "use_tls": false
+  },
+  "plc": {
+    "controller_port": 851,
+    "plc_val_prefix": ".",
+    "controllers": [
+      {
+        "controller_name": "CRISIL-AQI-GROUND-FLOOR-CX",
+        "controller_net_id": "192.168.20.52.1.1"
+      },
+      {
+        "controller_name": "GROUND-FLOOR-NON-CRISIL-CX",
+        "controller_net_id": "192.168.20.63.1.1"
+      },
+      {
+        "controller_name": "2ND-FLOOR-AQI-CX",
+        "controller_net_id": "192.168.20.66.1.1"
+      },
+      {
+        "controller_name": "3RD-FLOOR-AQI-PLC-CX",
+        "controller_net_id": "192.168.20.67.1.1"
+      },
+      {
+        "controller_name": "10THFLR-CRISIL-PLC",
+        "controller_net_id": "192.168.20.51.1.1"
+      }
+    ]
+  },
+  "sqlite": {
+    "path": "data/lightbridge_air_quality.db"
+  },
+  "intervals": {
+    "reading_seconds": 600,
+    "upload_seconds": 420,
+    "restart_limit_seconds": 120,
+    "heartbeat_timeout_seconds": 60,
+    "mqtt_retry_seconds": 30,
+    "loop_sleep_seconds": 2
+  },
+  "logging": {
+    "file": "logs/lightbridge_airquality.log",
+    "level": "INFO",
+    "max_bytes": 5242880,
+    "backup_count": 5,
+    "error_cooldown_seconds": 300
+  },
+  "local_mysql_migration": {
+    "host": "localhost",
+    "user": "root",
+    "password": "CHANGE_ME",
+    "database": "lightbridge_db"
+  },
+  "aws_sync_database": {
+    "host": "CHANGE_ME",
+    "user": "CHANGE_ME",
+    "password": "CHANGE_ME",
+    "database": "CHANGE_ME"
+  }
+}
