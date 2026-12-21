@@ -153,6 +153,7 @@ def main() -> int:
         last_read_time: Optional[float] = None
         last_sync_time = time.monotonic()
         last_mqtt_retry = time.monotonic()
+        sqlite_path = db.get_sqlite_path()
 
         while _running:
             try:
@@ -162,6 +163,7 @@ def main() -> int:
                     last_read_time,
                     last_sync_time,
                     last_mqtt_retry,
+                    sqlite_path=sqlite_path,
                 )
             except Exception as exc:
                 _rate_logger.error(

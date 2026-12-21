@@ -50,13 +50,28 @@ def setup_logging(
     backup_count: int = 5,
 ) -> logging.Logger:
     """Configure root logger with rotating file handler and console output."""
-    os.makedirs(os.path.dirname(log_file), exist_ok=True)
-
     root_logger = logging.getLogger("lightbridge")
-    root_logger.setLevel(level)
-
     if root_logger.handlers:
         return root_logger
+
+    try:
+        from config_loader import ConfigError, load_config
+
+        log_cfg = load_config().get("logging", {})
+        if log_file == DEFAULT_LOG_FILE and log_cfg.get("file"):
+            cfg_file = str(log_cfg["file"])
+            log_file = cfg_file if os.path.isabs(cfg_file) else os.path.join(PROJECT_DIR, cfg_file)
+        if level == logging.INFO and log_cfg.get("level"):
+            level = getattr(logging, str(log_cfg["level"]).upper(), logging.INFO)
+        if max_bytes == 5 * 1024 * 1024 and log_cfg.get("max_bytes"):
+            max_bytes = int(log_cfg["max_bytes"])
+        if backup_count == 5 and log_cfg.get("backup_count"):
+            backup_count = int(log_cfg["backup_count"])
+    except Exception:
+        pass
+
+    os.makedirs(os.path.dirname(log_file), exist_ok=True)
+    root_logger.setLevel(level)
 
     formatter = logging.Formatter(
         "%(asctime)s | %(levelname)s | %(name)s | %(controller)s | %(message)s",

@@ -1264,6 +1264,18 @@ pyads_datatype_map = {
     'BOOL' : pyads.PLCTYPE_BOOL
 }
 
+_net_id_overrides = {
+    c["controller_name"]: c["controller_net_id"]
+    for c in _plc_cfg.get("controllers", [])
+    if "controller_name" in c and "controller_net_id" in c
+}
+if _net_id_overrides:
+    for _dt in parameter_list:
+        for _ctrl in _dt.get("controllers", []):
+            _name = _ctrl.get("controller_name")
+            if _name in _net_id_overrides:
+                _ctrl["controller_net_id"] = _net_id_overrides[_name]
+
 previous_temperature_reading = 0
 temperature_difference_trigger = 0.005
 fan_trigger_temperature = 30
