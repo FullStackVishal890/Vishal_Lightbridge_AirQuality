@@ -185,3 +185,4 @@
 2026-12-21 16:40:05 | WARNING | lightbridge.web_service | - | No data available from the AWS server.
 2026-12-21 16:44:26 | CRITICAL | lightbridge.gvl | - | Unable to read 'C:\Vishal\config.json': [Errno 13] Permission denied: 'C:\\Vishal\\config.json'
 2026-12-21 16:44:32 | INFO | lightbridge.gvl | - | Configuration loaded successfully
+2026-12-21 16:51:00 | INFO | lightbridge.gvl | - | Configuration loaded successfully
