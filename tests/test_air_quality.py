@@ -114,7 +114,7 @@ def test_missing_and_invalid_config(tmp_path):
 
     incomplete = tmp_path / "incomplete.json"
     incomplete.write_text(json.dumps({"database": {"host": "x"}}), encoding="utf-8")
-    with pytest.raises(ConfigError, match="missing required key"):
+    with pytest.raises(ConfigError, match="missing 'database.user'"):
         load_config(str(incomplete))
 
 
