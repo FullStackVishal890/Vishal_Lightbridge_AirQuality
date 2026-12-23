@@ -23,14 +23,20 @@ def resolve_config_path(explicit_path: Optional[str] = None) -> str:
         return env_path
 
     parent_path = os.path.join(PARENT_DIR, "config.json")
-    if os.path.isfile(parent_path):
-        return parent_path
+    try:
+        if os.path.isfile(parent_path) and os.access(parent_path, os.R_OK):
+            return parent_path
+    except OSError:
+        pass
 
     local_path = os.path.join(PROJECT_DIR, "config.json")
-    if os.path.isfile(local_path):
-        return local_path
+    try:
+        if os.path.isfile(local_path):
+            return local_path
+    except OSError:
+        pass
 
-    return parent_path
+    return local_path
 
 
 def _validate_keys(

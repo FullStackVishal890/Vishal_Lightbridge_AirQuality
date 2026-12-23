@@ -78,6 +78,7 @@ def on_connect(client: Any, userdata: Any, flags: Any, rc: int) -> None:
         _rate_logger.clear(_logger, "mqtt_connect", recovery_message="MQTT connected.")
         client.subscribe("lightbridgeAirQuality-ask", 0)
         client.subscribe("quantumPeripheralLightsCommand", 0)
+        client.subscribe("octopus-fan-command", 0)
     else:
         _is_connected = False
         _rate_logger.error(

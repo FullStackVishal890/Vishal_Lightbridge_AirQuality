@@ -326,6 +326,14 @@ def test_mqtt_tls_order_disconnect_and_fan_command():
         mock_fan.assert_called_once_with(1)
         mqtt_service.handle_message("octopus-fan-command", "{bad json")
 
+    # on_connect subscribes to all three command topics
+    mock_client = MagicMock()
+    mqtt_service.on_connect(mock_client, None, None, 0)
+    subscribed_topics = [c.args[0] for c in mock_client.subscribe.call_args_list]
+    assert "lightbridgeAirQuality-ask" in subscribed_topics
+    assert "quantumPeripheralLightsCommand" in subscribed_topics
+    assert "octopus-fan-command" in subscribed_topics
+
 
 # 10. Logging: password redaction & rate limiting
 def test_logging_redaction_and_rate_limit():

@@ -118,8 +118,14 @@ def run_cycle(
         if due_mqtt:
             for device_type, data_sendable in all_payloads:
                 topic = device_type["mqtt_topic"]
-                mqtt.publish(topic, json.dumps(data_sendable))
-                _logger.info(f"Published on-demand MQTT payload to '{topic}'.")
+                if mqtt.publish(topic, json.dumps(data_sendable)):
+                    _logger.info(f"Published on-demand MQTT payload to '{topic}'.")
+                else:
+                    _rate_logger.error(
+                        _logger,
+                        f"mqtt_pub:{topic}",
+                        f"Failed to publish on-demand MQTT payload to '{topic}' (broker may be disconnected).",
+                    )
             gvl.sendMqttData = False
 
     if (now - last_sync_time) >= sync_interval:
@@ -148,7 +154,9 @@ def main() -> int:
         _logger.info("Starting Lightbridge Air Quality worker...")
         write_heartbeat()
         plc.check_controller_availability()
+        write_heartbeat()
         mqtt.connect()
+        write_heartbeat()
 
         last_read_time: Optional[float] = None
         last_sync_time = time.monotonic()
