@@ -9,11 +9,12 @@ from typing import List, Optional
 
 from config_loader import ConfigError, load_config
 from instance_lock import SingleInstanceLock
-from logger_setup import get_logger
+from logger_setup import DEFAULT_LOG_DIR, get_logger, setup_logging
 
 PROJECT_DIR = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_WORKER_SCRIPT = os.path.join(PROJECT_DIR, "main.py")
 DEFAULT_HEARTBEAT_FILE = os.path.join(PROJECT_DIR, "data", "heartbeat.txt")
+SUPERVISOR_LOG_FILE = os.path.join(DEFAULT_LOG_DIR, "lightbridge_supervisor.log")
 
 try:
     _sup_intervals = load_config().get("intervals", {})
@@ -24,6 +25,7 @@ HEARTBEAT_TIMEOUT_SECONDS = float(_sup_intervals.get("heartbeat_timeout_seconds"
 POLL_INTERVAL_SECONDS = 5.0
 RESTART_DELAY_SECONDS = 3.0
 
+setup_logging(log_file=SUPERVISOR_LOG_FILE)
 _logger = get_logger("supervisor")
 
 
@@ -65,8 +67,12 @@ class WorkerSupervisor:
     def start_worker(self) -> None:
         """Spawn the worker subprocess and reset startup grace window."""
         self.process_start_time = time.time()
-        self.process = subprocess.Popen(self.worker_cmd, cwd=PROJECT_DIR)
-        _logger.info(f"Started worker PID={self.process.pid}: {' '.join(self.worker_cmd)}")
+        try:
+            self.process = subprocess.Popen(self.worker_cmd, cwd=PROJECT_DIR)
+            _logger.info(f"Started worker PID={self.process.pid}: {' '.join(self.worker_cmd)}")
+        except OSError as exc:
+            self.process = None
+            _logger.error(f"Failed to start worker process: {exc}")
 
     def stop_worker(self, timeout: float = 10.0) -> None:
         """Terminate the worker subprocess, killing forcefully if it does not exit."""
@@ -96,6 +102,8 @@ class WorkerSupervisor:
         if exit_code is not None:
             _logger.error(f"Worker exited unexpectedly with code {exit_code}; restarting...")
             time.sleep(self.restart_delay)
+            if not self.running:
+                return "crashed"
             self.restart_count += 1
             self.start_worker()
             return "crashed"
@@ -111,6 +119,8 @@ class WorkerSupervisor:
                 )
                 self.stop_worker()
                 time.sleep(self.restart_delay)
+                if not self.running:
+                    return "frozen"
                 self.restart_count += 1
                 self.start_worker()
                 return "frozen"

@@ -1,9 +1,9 @@
 """Local SQLite persistence and deduplicated cloud MySQL synchronization."""
 
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 import os
 import sqlite3
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 import mysql.connector
 
@@ -19,7 +19,22 @@ cloud_table = "lightbridge_air_quality"
 _logger = get_logger("database")
 _rate_logger = RateLimitedLogger(cooldown_seconds=300.0)
 
+IST_TZ = timezone(timedelta(hours=5, minutes=30))
+DEFAULT_TIME_ZONE = "+05:30"
+
 _cached_cloud_params: Optional[Dict[str, Any]] = None
+
+
+def now_ist_str() -> str:
+    """Return current IST timestamp formatted as YYYY-MM-DD HH:MM:SS."""
+    return datetime.now(IST_TZ).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _format_dttm(val: Any) -> str:
+    """Normalize MySQL DATETIME/string values to 'YYYY-MM-DD HH:MM:SS'."""
+    if hasattr(val, "strftime"):
+        return val.strftime("%Y-%m-%d %H:%M:%S")
+    return str(val).strip()
 
 
 def get_sqlite_path(config_path: Optional[str] = None) -> str:
@@ -95,7 +110,7 @@ def insert_record(
     conn: Optional[sqlite3.Connection] = None
     try:
         conn = _connect_sqlite(sqlite_path)
-        timestamp = data.get("dttm") or datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        timestamp = data.get("dttm") or now_ist_str()
         dt, tm = timestamp.split(" ")
         params = data.get("parameters") or {}
 
@@ -154,103 +169,126 @@ def sync_pending_to_cloud(
     cloud_conn_params: Optional[Dict[str, Any]] = None,
     sqlite_path: str = DEFAULT_SQLITE_PATH,
     batch_size: int = 500,
+    heartbeat_cb: Optional[Callable[[], None]] = None,
 ) -> Tuple[int, int]:
-    """Upload unsynced SQLite rows to cloud MySQL without creating duplicates.
+    """Upload all unsynced SQLite rows to cloud MySQL, oldest first, without duplicates.
 
+    Loops in batches until all pending rows are uploaded.
     Marks rows synced=1 in SQLite ONLY after cloud_conn.commit() succeeds.
     Returns (inserted_count, already_present_count).
     """
     sqlite_conn: Optional[sqlite3.Connection] = None
     cloud_conn = None
     cloud_cursor = None
+    total_inserted = 0
+    total_skipped = 0
 
     try:
         if cloud_conn_params is None:
             cloud_conn_params = get_cloud_conn_params()
 
         sqlite_conn = _connect_sqlite(sqlite_path)
-        pending_rows = sqlite_conn.execute(
-            f"""
-            SELECT id, loc, dttm, dt, tm, temp, rh, co2, pm25, pm10, tvoc
-            FROM {local_table}
-            WHERE synced = 0
-            ORDER BY id ASC
-            LIMIT ?
-            """,
-            (batch_size,),
-        ).fetchall()
-
-        if not pending_rows:
+        pending_count_row = sqlite_conn.execute(
+            f"SELECT COUNT(*) AS cnt FROM {local_table} WHERE synced = 0"
+        ).fetchone()
+        if not pending_count_row or int(pending_count_row["cnt"]) == 0:
             return (0, 0)
-
-        min_dttm = min(r["dttm"] for r in pending_rows)
-        max_dttm = max(r["dttm"] for r in pending_rows)
 
         cloud_conn = mysql.connector.connect(**cloud_conn_params)
         cloud_cursor = cloud_conn.cursor()
+        try:
+            cloud_cursor.execute(f"SET time_zone = '{DEFAULT_TIME_ZONE}'")
+        except mysql.connector.Error:
+            pass
 
-        # Check existing (loc, dttm) in cloud DB so retries never create duplicates.
-        cloud_cursor.execute(
-            f"SELECT loc, dttm FROM {cloud_table} WHERE dttm >= %s AND dttm <= %s",
-            (min_dttm, max_dttm),
-        )
-        existing_keys = {(str(row[0]), str(row[1])) for row in cloud_cursor.fetchall()}
+        while True:
+            pending_rows = sqlite_conn.execute(
+                f"""
+                SELECT id, loc, dttm, dt, tm, temp, rh, co2, pm25, pm10, tvoc
+                FROM {local_table}
+                WHERE synced = 0
+                ORDER BY dttm ASC, id ASC
+                LIMIT ?
+                """,
+                (batch_size,),
+            ).fetchall()
 
-        to_insert: List[Tuple[Any, ...]] = []
-        all_ids: List[int] = []
-        skipped_count = 0
+            if not pending_rows:
+                break
 
-        for r in pending_rows:
-            all_ids.append(int(r["id"]))
-            key = (str(r["loc"]), str(r["dttm"]))
-            if key in existing_keys:
-                skipped_count += 1
-                continue
-            existing_keys.add(key)
-            to_insert.append(
-                (
-                    r["loc"],
-                    r["dttm"],
-                    r["dt"],
-                    r["tm"],
-                    r["temp"],
-                    r["rh"],
-                    r["co2"],
-                    r["pm25"],
-                    r["pm10"],
-                    r["tvoc"],
+            min_dttm = min(r["dttm"] for r in pending_rows)
+            max_dttm = max(r["dttm"] for r in pending_rows)
+
+            # Check existing (loc, dttm) in cloud DB so retries never create duplicates.
+            cloud_cursor.execute(
+                f"SELECT loc, dttm FROM {cloud_table} WHERE dttm >= %s AND dttm <= %s",
+                (min_dttm, max_dttm),
+            )
+            existing_keys = {
+                (str(row[0]), _format_dttm(row[1])) for row in cloud_cursor.fetchall()
+            }
+
+            to_insert: List[Tuple[Any, ...]] = []
+            all_ids: List[int] = []
+            skipped_count = 0
+
+            for r in pending_rows:
+                all_ids.append(int(r["id"]))
+                key = (str(r["loc"]), _format_dttm(r["dttm"]))
+                if key in existing_keys:
+                    skipped_count += 1
+                    continue
+                existing_keys.add(key)
+                to_insert.append(
+                    (
+                        r["loc"],
+                        r["dttm"],
+                        r["dt"],
+                        r["tm"],
+                        r["temp"],
+                        r["rh"],
+                        r["co2"],
+                        r["pm25"],
+                        r["pm10"],
+                        r["tvoc"],
+                    )
                 )
-            )
 
-        inserted_count = 0
-        if to_insert:
-            sql_insert = (
-                f"INSERT INTO {cloud_table} "
-                "(loc, dttm, dt, tm, temp, rh, co2, pm25, pm10, tvoc) "
-                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
-            )
-            cloud_cursor.executemany(sql_insert, to_insert)
-            cloud_conn.commit()
-            inserted_count = len(to_insert)
+            inserted_count = 0
+            if to_insert:
+                sql_insert = (
+                    f"INSERT INTO {cloud_table} "
+                    "(loc, dttm, dt, tm, temp, rh, co2, pm25, pm10, tvoc) "
+                    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+                )
+                cloud_cursor.executemany(sql_insert, to_insert)
+                cloud_conn.commit()
+                inserted_count = len(to_insert)
 
-        # Mark rows as synced ONLY after cloud commit has succeeded.
-        placeholders = ",".join("?" for _ in all_ids)
-        sqlite_conn.execute(
-            f"UPDATE {local_table} SET synced = 1 WHERE id IN ({placeholders})",
-            all_ids,
-        )
-        sqlite_conn.commit()
+            # Mark rows as synced ONLY after cloud commit has succeeded.
+            placeholders = ",".join("?" for _ in all_ids)
+            sqlite_conn.execute(
+                f"UPDATE {local_table} SET synced = 1 WHERE id IN ({placeholders})",
+                all_ids,
+            )
+            sqlite_conn.commit()
+
+            total_inserted += inserted_count
+            total_skipped += skipped_count
+
+            if heartbeat_cb is not None:
+                heartbeat_cb()
 
         _rate_logger.clear(
             _logger,
             "cloud_sync",
             recovery_message="Cloud database sync recovered.",
         )
-        if inserted_count > 0 or skipped_count > 0:
+        if total_inserted > 0 or total_skipped > 0:
             _logger.info(
-                f"Cloud sync complete: {inserted_count} inserted, {skipped_count} deduplicated."
+                f"Cloud sync complete: {total_inserted} inserted, {total_skipped} deduplicated."
             )
-        return (inserted_count, skipped_count)
+        return (total_inserted, total_skipped)
 
     except (mysql.connector.Error, sqlite3.Error, ConfigError, OSError) as exc:
         _rate_logger.error(

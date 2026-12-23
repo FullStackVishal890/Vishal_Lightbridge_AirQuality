@@ -56,6 +56,8 @@ def _validate_keys(
             isinstance(section[key], bool) or not isinstance(section[key], int)
         ):
             errors.append(f"invalid type for '{section_name}.{key}' (expected int)")
+        elif expected_type is int and section_name == "intervals" and section[key] <= 0:
+            errors.append(f"'{section_name}.{key}' must be > 0")
         elif expected_type is not int and not isinstance(section[key], expected_type):
             errors.append(
                 f"invalid type for '{section_name}.{key}' (expected {expected_type.__name__})"

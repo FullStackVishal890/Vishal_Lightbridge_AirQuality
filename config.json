@@ -43,7 +43,7 @@
   },
   "intervals": {
     "reading_seconds": 600,
-    "upload_seconds": 420,
+    "upload_seconds": 1800,
     "restart_limit_seconds": 120,
     "heartbeat_timeout_seconds": 60,
     "mqtt_retry_seconds": 30,

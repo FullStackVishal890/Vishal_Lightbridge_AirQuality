@@ -22,7 +22,7 @@ HEARTBEAT_FILE = os.path.join(PROJECT_DIR, "data", "heartbeat.txt")
 
 _intervals = gvl.config.get("intervals", {})
 READ_INTERVAL_SECONDS = float(_intervals.get("reading_seconds", 600.0))        # 10-minute reading interval
-CLOUD_SYNC_INTERVAL_SECONDS = float(_intervals.get("upload_seconds", 420.0))   # 7-minute cloud upload interval
+CLOUD_SYNC_INTERVAL_SECONDS = float(_intervals.get("upload_seconds", 1800.0))  # 30-minute cloud upload interval
 MQTT_RETRY_INTERVAL_SECONDS = float(_intervals.get("mqtt_retry_seconds", 30.0))
 LOOP_SLEEP_SECONDS = float(_intervals.get("loop_sleep_seconds", 2.0))
 
@@ -70,14 +70,17 @@ def save_readings_locally(
     all_payloads: List[Dict[str, Any]],
     sqlite_path: str = db.DEFAULT_SQLITE_PATH,
 ) -> int:
-    """Persist collected readings to local SQLite first."""
+    """Persist collected readings to local SQLite first, preserving read timestamps."""
     saved = 0
-    batch_ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    fallback_ts = db.now_ist_str()
     for payload in all_payloads:
         items = payload.get("data", {}).get("items", [])
         for meter in items:
+            params = meter.get("parameters") or {}
+            if not any(v is not None for v in params.values()):
+                continue
             record = dict(meter)
-            record["dttm"] = batch_ts
+            record["dttm"] = meter.get("dttm") or fallback_ts
             if db.insert_record(record, sqlite_path=sqlite_path) is not None:
                 saved += 1
     return saved
@@ -129,7 +132,10 @@ def run_cycle(
             gvl.sendMqttData = False
 
     if (now - last_sync_time) >= sync_interval:
-        db.sync_pending_to_cloud(sqlite_path=sqlite_path)
+        db.sync_pending_to_cloud(
+            sqlite_path=sqlite_path,
+            heartbeat_cb=lambda: write_heartbeat(heartbeat_path),
+        )
         last_sync_time = now
 
     if (now - last_mqtt_retry) >= MQTT_RETRY_INTERVAL_SECONDS:
@@ -153,15 +159,20 @@ def main() -> int:
     try:
         _logger.info("Starting Lightbridge Air Quality worker...")
         write_heartbeat()
-        plc.check_controller_availability()
+        plc.check_controller_availability(heartbeat_cb=write_heartbeat)
         write_heartbeat()
         mqtt.connect()
         write_heartbeat()
 
-        last_read_time: Optional[float] = None
-        last_sync_time = time.monotonic()
-        last_mqtt_retry = time.monotonic()
         sqlite_path = db.get_sqlite_path()
+        last_read_time: Optional[float] = None
+        pending_on_startup = db.get_pending_count(sqlite_path=sqlite_path)
+        last_sync_time = (
+            time.monotonic() - CLOUD_SYNC_INTERVAL_SECONDS
+            if pending_on_startup > 0
+            else time.monotonic()
+        )
+        last_mqtt_retry = time.monotonic()
 
         while _running:
             try:

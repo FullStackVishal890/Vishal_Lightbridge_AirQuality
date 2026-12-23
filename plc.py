@@ -1,6 +1,7 @@
 """TwinCAT ADS (pyads) PLC communication helpers."""
 
-from typing import Any, Dict, List, Optional
+from datetime import datetime, timedelta, timezone
+from typing import Any, Callable, Dict, List, Optional
 import pyads
 
 import gvl
@@ -8,6 +9,18 @@ from logger_setup import RateLimitedLogger, get_logger
 
 _logger = get_logger("plc")
 _rate_logger = RateLimitedLogger(cooldown_seconds=300.0)
+DEFAULT_ADS_TIMEOUT_MS = 5000
+IST_TZ = timezone(timedelta(hours=5, minutes=30))
+
+
+def _set_ads_timeout(plc_obj: pyads.Connection, timeout_ms: int = DEFAULT_ADS_TIMEOUT_MS) -> None:
+    """Set explicit ADS timeout if supported by the connection object."""
+    setter = getattr(plc_obj, "set_timeout", None)
+    if callable(setter):
+        try:
+            setter(timeout_ms)
+        except Exception:
+            pass
 
 
 def _close_connection(plc_obj: Optional[pyads.Connection], controller_label: str) -> None:
@@ -25,7 +38,9 @@ def _close_connection(plc_obj: Optional[pyads.Connection], controller_label: str
         )
 
 
-def check_controller_availability() -> Dict[str, bool]:
+def check_controller_availability(
+    heartbeat_cb: Optional[Callable[[], None]] = None,
+) -> Dict[str, bool]:
     """Check availability of all configured controllers once without blocking forever.
 
     Returns a dict mapping controller_net_id -> is_available.
@@ -39,6 +54,7 @@ def check_controller_availability() -> Dict[str, bool]:
             try:
                 plc_obj = pyads.Connection(net_id, gvl.controller_port)
                 plc_obj.open()
+                _set_ads_timeout(plc_obj)
                 available = bool(
                     plc_obj.read_by_name("GVL_AQI.controller_available", pyads.PLCTYPE_BOOL)
                 )
@@ -57,6 +73,8 @@ def check_controller_availability() -> Dict[str, bool]:
                 )
             finally:
                 _close_connection(plc_obj, label)
+                if heartbeat_cb is not None:
+                    heartbeat_cb()
     return results
 
 
@@ -80,6 +98,7 @@ def read_controller_items(
     try:
         plc_obj = pyads.Connection(net_id, target_port)
         plc_obj.open()
+        _set_ads_timeout(plc_obj)
         _rate_logger.clear(
             _logger,
             f"connect:{net_id}",
@@ -127,7 +146,17 @@ def read_controller_items(
                         controller=label,
                     )
 
-            items_out.append(mqtt_item_data)
+            mqtt_item_data["dttm"] = datetime.now(IST_TZ).strftime("%Y-%m-%d %H:%M:%S")
+            # Do not store a completely failed sensor item (all values None) as a reading.
+            if any(v is not None for v in mqtt_item_data["parameters"].values()):
+                items_out.append(mqtt_item_data)
+            else:
+                _rate_logger.error(
+                    _logger,
+                    f"all_null:{net_id}:{item['id']}",
+                    f"All sensor parameters failed for {item['name']}; skipping empty reading.",
+                    controller=label,
+                )
     finally:
         _close_connection(plc_obj, label)
 
@@ -154,6 +183,7 @@ def _write_plc_bool(var_name: str, value: bool, net_id: Optional[str] = None) ->
     try:
         plc_obj = pyads.Connection(target_net_id, gvl.controller_port)
         plc_obj.open()
+        _set_ads_timeout(plc_obj)
         plc_obj.write_by_name(var_name, bool(value), pyads.PLCTYPE_BOOL)
         _logger.info(
             f"Wrote {var_name} = {bool(value)}",

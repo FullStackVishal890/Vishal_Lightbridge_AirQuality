@@ -240,7 +240,7 @@ def test_sqlite_offline_buffer_and_deduplicated_cloud_sync(tmp_path):
         assert db.get_pending_count(sqlite_path=sqlite_file) == 0
 
 
-# 7 & 8. Elapsed-time scheduling (10m read, 7m cloud sync) + device_type iteration
+# 7 & 8. Elapsed-time scheduling (10m read, 30m cloud sync) + device_type iteration
 def test_elapsed_time_scheduling_and_device_type_loop(tmp_path):
     import gvl
     import main
@@ -248,7 +248,7 @@ def test_elapsed_time_scheduling_and_device_type_loop(tmp_path):
     sqlite_file = str(tmp_path / "sched.db")
     hb_file = str(tmp_path / "heartbeat.txt")
 
-    with patch("main.plc.read_controller_items", return_value=[{"aq_id": "aq1", "aq_name": "LOC1", "parameters": {"temp": 22.0, "rh": 40.0, "co2": 400.0, "pm25": 5.0, "pm10": 8.0, "tvoc": 0.1}}]), \
+    with patch("main.plc.read_controller_items", return_value=[{"aq_id": "aq1", "aq_name": "LOC1", "dttm": "2026-12-23 11:00:00", "parameters": {"temp": 22.0, "rh": 40.0, "co2": 400.0, "pm25": 5.0, "pm10": 8.0, "tvoc": 0.1}}]), \
          patch("main.db.sync_pending_to_cloud") as mock_sync, \
          patch("main.mqtt.ensure_connected"):
         # t=0: initial read happens, cloud sync does NOT happen yet
@@ -264,7 +264,7 @@ def test_elapsed_time_scheduling_and_device_type_loop(tmp_path):
         assert mock_sync.call_count == 0
         assert os.path.isfile(hb_file)
 
-        # t=425 (> 7 min): cloud sync triggers; read does not (10 min not elapsed)
+        # t=425 (7 min): cloud sync must NOT trigger yet (30-min schedule)
         last_read, last_sync, last_mqtt = main.run_cycle(
             now=425.0,
             last_read_time=last_read,
@@ -273,10 +273,10 @@ def test_elapsed_time_scheduling_and_device_type_loop(tmp_path):
             sqlite_path=sqlite_file,
             heartbeat_path=hb_file,
         )
-        assert mock_sync.call_count == 1
+        assert mock_sync.call_count == 0
         assert last_read == 0.0
 
-        # t=690 (slow loop skipped :00 minute, > 10 min): read STILL triggers!
+        # t=690 (> 10 min): read triggers
         last_read, last_sync, last_mqtt = main.run_cycle(
             now=690.0,
             last_read_time=last_read,
@@ -286,6 +286,18 @@ def test_elapsed_time_scheduling_and_device_type_loop(tmp_path):
             heartbeat_path=hb_file,
         )
         assert last_read == 690.0
+        assert mock_sync.call_count == 0
+
+        # t=1805 (> 30 min): cloud sync triggers
+        last_read, last_sync, last_mqtt = main.run_cycle(
+            now=1805.0,
+            last_read_time=last_read,
+            last_sync_time=last_sync,
+            last_mqtt_retry=last_mqtt,
+            sqlite_path=sqlite_file,
+            heartbeat_path=hb_file,
+        )
+        assert mock_sync.call_count == 1
 
     # Verify collect_device_type_readings uses passed device_type, not parameter_list[0]
     custom_device = {
@@ -300,7 +312,7 @@ def test_elapsed_time_scheduling_and_device_type_loop(tmp_path):
     assert gvl.parameter_list[0]["device_type"] == "airQuality"
 
 
-# 9. MQTT tls_set before connect, on_disconnect assigned, toggle_fan works, bad payload safe
+# 9. MQTT tls_set before connect, on_disconnect assigned, QoS 1, toggle_fan, bad payload safe
 def test_mqtt_tls_order_disconnect_and_fan_command():
     import gvl
     import mqtt_service
@@ -310,7 +322,7 @@ def test_mqtt_tls_order_disconnect_and_fan_command():
     call_order = []
     with patch.object(mqtt_service.mqttc, "username_pw_set", side_effect=lambda *a, **kw: call_order.append("auth")), \
          patch.object(mqtt_service.mqttc, "tls_set", side_effect=lambda *a, **kw: call_order.append("tls")), \
-         patch.object(mqtt_service.mqttc, "connect", side_effect=lambda *a, **kw: call_order.append("connect")), \
+         patch.object(mqtt_service.mqttc, "connect_async", side_effect=lambda *a, **kw: call_order.append("connect")), \
          patch.object(mqtt_service.mqttc, "loop_start", side_effect=lambda *a, **kw: call_order.append("loop")):
         mqtt_service._tls_configured = False
         gvl.mqtt_broker_details["use_tls"] = True
@@ -326,13 +338,29 @@ def test_mqtt_tls_order_disconnect_and_fan_command():
         mock_fan.assert_called_once_with(1)
         mqtt_service.handle_message("octopus-fan-command", "{bad json")
 
-    # on_connect subscribes to all three command topics
+    # Whitespace-padded send-data payload sets gvl.sendMqttData
+    gvl.sendMqttData = False
+    mqtt_service.handle_message("lightbridgeAirQuality-ask", "  send-data\n")
+    assert gvl.sendMqttData is True
+    gvl.sendMqttData = False
+
+    # on_connect subscribes to all three command topics with QoS 1
     mock_client = MagicMock()
     mqtt_service.on_connect(mock_client, None, None, 0)
-    subscribed_topics = [c.args[0] for c in mock_client.subscribe.call_args_list]
-    assert "lightbridgeAirQuality-ask" in subscribed_topics
-    assert "quantumPeripheralLightsCommand" in subscribed_topics
-    assert "octopus-fan-command" in subscribed_topics
+    subscribed = {c.args[0]: c.args[1] for c in mock_client.subscribe.call_args_list}
+    assert subscribed["lightbridgeAirQuality-ask"] == 1
+    assert subscribed["quantumPeripheralLightsCommand"] == 1
+    assert subscribed["octopus-fan-command"] == 1
+
+    # publish uses QoS 1 when connected and skips when disconnected
+    mqtt_service._is_connected = False
+    assert mqtt_service.publish("lightbridgeAirQuality", "{}") is False
+    mqtt_service._is_connected = True
+    mock_info = MagicMock(rc=0)
+    with patch.object(mqtt_service.mqttc, "publish", return_value=mock_info) as mock_pub:
+        assert mqtt_service.publish("lightbridgeAirQuality", "{}") is True
+        mock_pub.assert_called_once_with("lightbridgeAirQuality", "{}", qos=1)
+    mqtt_service._is_connected = False
 
 
 # 10. Logging: password redaction & rate limiting
@@ -440,3 +468,74 @@ def test_web_service_uses_tls_verification():
         _, kwargs = mock_post.call_args
         assert kwargs.get("verify") is not False
         assert kwargs.get("timeout") == 15
+
+
+# 16. All-NULL sensor item is skipped; outage catch-up syncs all rows oldest-first with exact parity
+def test_all_null_item_skipped_and_outage_catchup_parity(tmp_path):
+    import database as db
+    import gvl
+    import plc
+
+    # All parameters failing on a sensor item must NOT produce a fake/empty reading
+    ctrl = gvl.parameter_list[0]["controllers"][0]
+
+    class AllFailSensorConn:
+        def __init__(self, net_id, port):
+            pass
+
+        def open(self):
+            pass
+
+        def read_by_name(self, var_name, data_type):
+            raise RuntimeError("Sensor disconnected")
+
+        def close(self):
+            pass
+
+    with patch("plc.pyads.Connection", side_effect=AllFailSensorConn):
+        items = plc.read_controller_items(ctrl)
+        assert items == []
+
+    # Outage catch-up: 60 rows across 3 batches (batch_size=25), oldest-first, exact parity
+    sqlite_file = str(tmp_path / "outage.db")
+    for i in range(60):
+        ts = f"2026-12-23 08:{i:02d}:00"
+        db.insert_record(
+            {
+                "aq_name": f"LOC-{i % 5}",
+                "dttm": ts,
+                "parameters": {
+                    "temp": 22.0 + i * 0.1,
+                    "rh": 45.0,
+                    "co2": 420.0 + i,
+                    "pm25": 10.0,
+                    "pm10": 15.0,
+                    "tvoc": 0.2,
+                },
+            },
+            sqlite_path=sqlite_file,
+        )
+
+    cloud = FakeCloudDB()
+    hb_calls = []
+    with patch("database.mysql.connector.connect", side_effect=cloud.connect):
+        ins, skip = db.sync_pending_to_cloud(
+            cloud_conn_params={"host": "x", "user": "u", "password": "p", "database": "d"},
+            sqlite_path=sqlite_file,
+            batch_size=25,
+            heartbeat_cb=lambda: hb_calls.append(1),
+        )
+    assert ins == 60
+    assert skip == 0
+    assert len(hb_calls) == 3
+    assert db.get_pending_count(sqlite_path=sqlite_file) == 0
+
+    # Compare SQLite and FakeCloudDB rows for count, values, and timestamps (oldest-first)
+    conn = sqlite3.connect(sqlite_file)
+    sqlite_rows = conn.execute(
+        "SELECT loc, dttm, dt, tm, temp, rh, co2, pm25, pm10, tvoc "
+        "FROM local_lightbridge_air_quality ORDER BY dttm ASC, id ASC"
+    ).fetchall()
+    conn.close()
+    assert len(sqlite_rows) == len(cloud.rows) == 60
+    assert sqlite_rows == cloud.rows

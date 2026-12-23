@@ -1,7 +1,7 @@
 """MQTT client service for on-demand data publishing and PLC control commands."""
 
 import json
-import ssl
+import os
 from typing import Any, Optional
 import paho.mqtt.client as mqtt
 
@@ -19,42 +19,44 @@ _loop_started = False
 
 def _create_mqtt_client() -> mqtt.Client:
     """Create a paho-mqtt Client compatible with both paho-mqtt 1.x and 2.x."""
+    client_id = f"lightbridge-air-quality-{os.getpid()}"
     if hasattr(mqtt, "CallbackAPIVersion"):
-        return mqtt.Client(mqtt.CallbackAPIVersion.VERSION1)
-    return mqtt.Client()
+        return mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=client_id)
+    return mqtt.Client(client_id=client_id)
 
 
 def handle_message(topic: str, payload: str) -> None:
     """Dispatch incoming MQTT command messages safely."""
     try:
+        clean_payload = payload.strip()
         if topic == "lightbridgeAirQuality-ask":
             _logger.info("Received on-demand data request from MQTT client.")
-            if payload == "send-data":
+            if clean_payload == "send-data":
                 gvl.sendMqttData = True
 
         elif topic == "octopus-fan-command":
-            normalized = payload.replace("'", '"')
+            normalized = clean_payload.replace("'", '"')
             obj = json.loads(normalized)
             gvl.fan_mode = obj["mode"]
             if gvl.fan_mode == 1:
                 plc.toggle_fan(obj["command"])
 
         elif topic == "quantumPeripheralLightsCommand":
-            if payload == "setLightingManual":
+            if clean_payload == "setLightingManual":
                 plc.setLightingAuto(False)
-            elif payload == "setLightingAuto":
+            elif clean_payload == "setLightingAuto":
                 plc.setLightingAuto(True)
-            elif payload == "group15On":
+            elif clean_payload == "group15On":
                 plc.startLightGroup(15)
-            elif payload == "group15Off":
+            elif clean_payload == "group15Off":
                 plc.stopLightGroup(15)
-            elif payload == "group16On":
+            elif clean_payload == "group16On":
                 plc.startLightGroup(16)
-            elif payload == "group16Off":
+            elif clean_payload == "group16Off":
                 plc.stopLightGroup(16)
-            elif payload == "group17On":
+            elif clean_payload == "group17On":
                 plc.startLightGroup(17)
-            elif payload == "group17Off":
+            elif clean_payload == "group17Off":
                 plc.stopLightGroup(17)
     except (json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
         _rate_logger.error(
@@ -70,15 +72,24 @@ def handle_message(topic: str, payload: str) -> None:
         )
 
 
-def on_connect(client: Any, userdata: Any, flags: Any, rc: int) -> None:
+def _is_rc_success(rc: Any) -> bool:
+    """Check MQTT return/reason code for success across paho-mqtt 1.x and 2.x."""
+    if hasattr(rc, "is_failure"):
+        return not bool(rc.is_failure)
+    return rc == 0
+
+
+def on_connect(
+    client: Any, userdata: Any, flags: Any, rc: Any, properties: Any = None
+) -> None:
     """Subscribe to command topics on successful broker connection."""
     global _is_connected
-    if rc == 0:
+    if _is_rc_success(rc):
         _is_connected = True
         _rate_logger.clear(_logger, "mqtt_connect", recovery_message="MQTT connected.")
-        client.subscribe("lightbridgeAirQuality-ask", 0)
-        client.subscribe("quantumPeripheralLightsCommand", 0)
-        client.subscribe("octopus-fan-command", 0)
+        client.subscribe("lightbridgeAirQuality-ask", 1)
+        client.subscribe("quantumPeripheralLightsCommand", 1)
+        client.subscribe("octopus-fan-command", 1)
     else:
         _is_connected = False
         _rate_logger.error(
@@ -88,15 +99,22 @@ def on_connect(client: Any, userdata: Any, flags: Any, rc: int) -> None:
         )
 
 
-def on_disconnect(client: Any, userdata: Any, rc: int) -> None:
+def on_disconnect(
+    client: Any,
+    userdata: Any,
+    disconnect_flags_or_rc: Any,
+    rc: Any = None,
+    properties: Any = None,
+) -> None:
     """Track unexpected MQTT disconnects without blocking the network thread."""
     global _is_connected
     _is_connected = False
-    if rc != 0:
+    reason = rc if rc is not None else disconnect_flags_or_rc
+    if not _is_rc_success(reason):
         _rate_logger.error(
             _logger,
             "mqtt_disconnect",
-            f"Unexpected MQTT disconnect (rc={rc}); paho loop will auto-reconnect.",
+            f"Unexpected MQTT disconnect (rc={reason}); paho loop will auto-reconnect.",
         )
 
 
@@ -113,12 +131,16 @@ def on_message(client: Any, obj: Any, msg: Any) -> None:
         )
 
 
-def on_publish(client: Any, obj: Any, mid: int) -> None:
+def on_publish(
+    client: Any, obj: Any, mid: int, reason_code: Any = None, properties: Any = None
+) -> None:
     """Handle publish acknowledgement."""
     pass
 
 
-def on_subscribe(client: Any, obj: Any, mid: int, granted_qos: Any) -> None:
+def on_subscribe(
+    client: Any, obj: Any, mid: int, granted_qos: Any, properties: Any = None
+) -> None:
     """Log topic subscription confirmation."""
     _logger.info(f"MQTT subscribed (mid={mid}, qos={granted_qos})")
 
@@ -139,7 +161,7 @@ def _configure_client_security() -> None:
 
     use_tls = bool(details.get("use_tls")) or int(details.get("port", 1883)) == 8883
     if use_tls and not _tls_configured:
-        mqttc.tls_set(tls_version=ssl.PROTOCOL_TLSv1_2)
+        mqttc.tls_set()
         _tls_configured = True
 
 
@@ -153,7 +175,7 @@ def connect() -> bool:
     try:
         _configure_client_security()
         mqttc.reconnect_delay_set(min_delay=5, max_delay=60)
-        mqttc.connect(host, port, keepalive=60)
+        mqttc.connect_async(host, port, keepalive=60)
         if not _loop_started:
             mqttc.loop_start()
             _loop_started = True
@@ -169,24 +191,33 @@ def connect() -> bool:
 
 
 def ensure_connected() -> bool:
-    """Retry MQTT connection if currently disconnected."""
+    """Ensure MQTT client is connected or auto-reconnecting via background loop."""
     if _is_connected:
         return True
+    if _loop_started:
+        return False
     return connect()
 
 
-def subscribe(topic: str) -> None:
+def subscribe(topic: str, qos: int = 1) -> None:
     """Subscribe to an MQTT topic."""
     try:
-        mqttc.subscribe(topic, 0)
+        mqttc.subscribe(topic, qos)
     except Exception as exc:
         _rate_logger.error(_logger, f"sub:{topic}", f"MQTT subscribe failed: {exc}")
 
 
-def publish(topic: str, message: str) -> bool:
+def publish(topic: str, message: str, qos: int = 1) -> bool:
     """Publish a message to an MQTT topic safely."""
+    if not _is_connected:
+        _rate_logger.error(
+            _logger,
+            f"pub:{topic}",
+            f"MQTT publish skipped on '{topic}': broker not connected.",
+        )
+        return False
     try:
-        info = mqttc.publish(topic, message)
+        info = mqttc.publish(topic, message, qos=qos)
         return info.rc == mqtt.MQTT_ERR_SUCCESS
     except Exception as exc:
         _rate_logger.error(
