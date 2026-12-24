@@ -52,6 +52,13 @@ def _validate_keys(
     for key, expected_type in required_types.items():
         if key not in section or section[key] in (None, ""):
             errors.append(f"missing '{section_name}.{key}'")
+        elif isinstance(section[key], str) and section[key].strip().upper() in (
+            "CHANGE_ME",
+            "REPLACE_ME",
+        ):
+            errors.append(
+                f"placeholder '{section[key].strip()}' in '{section_name}.{key}' (set real value)"
+            )
         elif expected_type is int and (
             isinstance(section[key], bool) or not isinstance(section[key], int)
         ):

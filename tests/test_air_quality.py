@@ -843,3 +843,34 @@ def test_dead_mqtt_worker_restart_cloud_index_and_30d_cleanup(tmp_path):
     remaining = conn.execute("SELECT loc, synced FROM local_lightbridge_air_quality").fetchall()
     conn.close()
     assert [(r["loc"], r["synced"]) for r in remaining] == [("OLD-UNSYNCED", 0)]
+
+
+# 23. Reject CHANGE_ME / REPLACE_ME placeholders at startup
+def test_placeholder_config_rejected(tmp_path):
+    from config_loader import ConfigError, load_config
+
+    cfg_path = tmp_path / "placeholder_config.json"
+    cfg_path.write_text(
+        json.dumps(
+            {
+                "database": {
+                    "host": "CHANGE_ME",
+                    "user": "u",
+                    "password": "p",
+                    "database": "d",
+                },
+                "mqtt": {
+                    "server_url": "REPLACE_ME",
+                    "port": 1883,
+                    "user": "u",
+                    "pass": "p",
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(ConfigError) as exc_info:
+        load_config(str(cfg_path))
+    msg = str(exc_info.value)
+    assert "database.host" in msg
+    assert "mqtt.server_url" in msg

@@ -475,7 +475,12 @@ def sync_pending_to_cloud(
 
         if pending_count == 0 and legacy_synced_count == 0:
             _last_pending_count = 0
+            _logger.info("Cloud sync check: 0 pending row(s) in SQLite.")
             return (0, 0)
+
+        _logger.info(
+            f"Starting cloud sync attempt: {pending_count} pending row(s) in SQLite."
+        )
 
         cloud_conn = mysql.connector.connect(**cloud_conn_params)
         cloud_cursor = cloud_conn.cursor()
@@ -568,16 +573,21 @@ def sync_pending_to_cloud(
             if heartbeat_cb is not None:
                 heartbeat_cb()
 
-        _last_pending_count = 0
+        rem_after = sqlite_conn.execute(
+            f"SELECT COUNT(*) AS cnt FROM {local_table} WHERE synced = 0"
+        ).fetchone()
+        remaining_pending = int(rem_after["cnt"]) if rem_after else 0
+        _last_pending_count = remaining_pending
         _rate_logger.clear(
             _logger,
             "cloud_sync",
             recovery_message="Cloud database sync recovered.",
         )
-        if total_inserted > 0 or total_skipped > 0:
-            _logger.info(
-                f"Cloud sync complete: {total_inserted} inserted, {total_skipped} deduplicated and cleared from SQLite."
-            )
+        _logger.info(
+            f"Cloud sync complete: {total_inserted} uploaded, "
+            f"{total_skipped} deduplicated and cleared, "
+            f"{remaining_pending} pending in SQLite."
+        )
         return (total_inserted, total_skipped)
 
     except (mysql.connector.Error, sqlite3.Error, ConfigError, OSError) as exc:
@@ -586,19 +596,25 @@ def sync_pending_to_cloud(
                 cloud_conn.rollback()
             except Exception:
                 pass
+        remaining_pending: Optional[int] = None
         if sqlite_conn is not None:
             try:
                 rem = sqlite_conn.execute(
                     f"SELECT COUNT(*) AS cnt FROM {local_table} WHERE synced = 0"
                 ).fetchone()
                 if rem is not None:
-                    _check_backlog_growth(int(rem["cnt"]))
+                    remaining_pending = int(rem["cnt"])
+                    _check_backlog_growth(remaining_pending)
             except sqlite3.Error:
                 pass
+        pending_text = (
+            f"{remaining_pending}" if remaining_pending is not None else "unknown"
+        )
         _rate_logger.error(
             _logger,
             "cloud_sync",
-            f"Cloud database sync failed (pending rows preserved in SQLite): {exc}",
+            f"Cloud database sync failed ({pending_text} pending row(s) left in SQLite; "
+            f"uploaded={total_inserted}, deduplicated={total_skipped}): {exc!r}",
         )
         return (total_inserted, total_skipped)
     finally:
