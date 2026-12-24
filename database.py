@@ -28,6 +28,7 @@ _cached_cloud_params: Optional[Dict[str, Any]] = None
 _schema_lock = threading.Lock()
 _initialized_paths: Set[str] = set()
 _last_pending_count: Optional[int] = None
+_cloud_index_checked: bool = False
 
 
 def now_ist_str() -> str:
@@ -366,6 +367,62 @@ def _cleanup_legacy_synced_rows(
     return cleaned
 
 
+def ensure_cloud_index(cloud_cursor: Any, cloud_conn: Any) -> bool:
+    """Verify composite index on (loc, dttm) exists on cloud MySQL; create it if missing."""
+    global _cloud_index_checked
+    if _cloud_index_checked:
+        return True
+    try:
+        cloud_cursor.execute(f"SHOW INDEX FROM {cloud_table}")
+        rows = cloud_cursor.fetchall()
+        indexes: Dict[str, Dict[int, str]] = {}
+        for row in rows:
+            # MySQL SHOW INDEX columns: Table(0), Non_unique(1), Key_name(2), Seq_in_index(3), Column_name(4)
+            key_name = str(row[2])
+            seq = int(row[3])
+            col_name = str(row[4]).lower()
+            indexes.setdefault(key_name, {})[seq] = col_name
+
+        has_composite = any(
+            cols.get(1) == "loc" and cols.get(2) == "dttm"
+            for cols in indexes.values()
+        )
+        if not has_composite:
+            cloud_cursor.execute(
+                f"CREATE INDEX idx_{cloud_table}_loc_dttm ON {cloud_table} (loc, dttm)"
+            )
+            cloud_conn.commit()
+            _logger.info(f"Created composite index idx_{cloud_table}_loc_dttm on {cloud_table} (loc, dttm).")
+        _cloud_index_checked = True
+        return True
+    except mysql.connector.Error as exc:
+        _rate_logger.error(
+            _logger,
+            "cloud_index",
+            f"Unable to verify/create (loc, dttm) index on {cloud_table}: {exc}",
+        )
+        return False
+
+
+def cleanup_old_synced_rows(
+    sqlite_conn: sqlite3.Connection,
+    retention_days: int = 30,
+) -> int:
+    """Backup cleanup: delete synced=1 rows older than retention_days. Never deletes synced=0."""
+    cutoff = (datetime.now(IST_TZ) - timedelta(days=retention_days)).strftime(
+        "%Y-%m-%d %H:%M:%S"
+    )
+    cur = sqlite_conn.execute(
+        f"DELETE FROM {local_table} WHERE synced = 1 AND dttm < ?",
+        (cutoff,),
+    )
+    deleted = cur.rowcount if cur.rowcount and cur.rowcount > 0 else 0
+    if deleted > 0:
+        sqlite_conn.commit()
+        _logger.info(f"Backup cleanup deleted {deleted} synced=1 row(s) older than {retention_days} days.")
+    return deleted
+
+
 def _check_backlog_growth(pending_count: int) -> None:
     """Warn if unsynced SQLite rows are growing or exceed threshold; never delete them."""
     global _last_pending_count
@@ -427,12 +484,15 @@ def sync_pending_to_cloud(
         except mysql.connector.Error:
             pass
 
+        ensure_cloud_index(cloud_cursor, cloud_conn)
+
         if legacy_synced_count > 0:
             cleaned = _cleanup_legacy_synced_rows(
                 sqlite_conn, cloud_cursor, batch_size, heartbeat_cb=heartbeat_cb
             )
             if cleaned > 0:
                 _logger.info(f"Cleaned up {cleaned} confirmed legacy synced=1 SQLite row(s).")
+            cleanup_old_synced_rows(sqlite_conn, retention_days=30)
 
         while True:
             pending_rows = sqlite_conn.execute(

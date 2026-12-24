@@ -3,6 +3,7 @@
 import json
 import os
 import queue
+import ssl
 import threading
 import time
 from typing import Any, Optional, Tuple
@@ -147,6 +148,7 @@ def handle_message(topic: str, payload: str) -> None:
                 if "mode" not in obj or (obj["mode"] == 1 and "command" not in obj):
                     raise KeyError("missing 'mode' or 'command'")
 
+            start_command_worker()
             try:
                 _command_queue.put_nowait((time.monotonic(), topic, clean_payload))
             except queue.Full:
@@ -258,7 +260,7 @@ def _configure_client_security() -> None:
 
     use_tls = bool(details.get("use_tls")) or int(details.get("port", 1883)) == 8883
     if use_tls and not _tls_configured:
-        mqttc.tls_set()
+        mqttc.tls_set(cert_reqs=ssl.CERT_REQUIRED)
         _tls_configured = True
 
 
@@ -289,7 +291,9 @@ def connect() -> bool:
 
 
 def ensure_connected() -> bool:
-    """Ensure MQTT client is connected or auto-reconnecting via background loop."""
+    """Ensure MQTT client is connected (and command worker alive) or auto-reconnecting."""
+    if _loop_started:
+        start_command_worker()
     if _is_connected:
         return True
     if _loop_started:

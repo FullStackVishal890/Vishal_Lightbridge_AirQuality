@@ -751,7 +751,8 @@ def test_mqtt_queue_stale_drop_and_full_queue():
     # Full queue logs error without blocking
     for _ in range(mqtt_service.COMMAND_QUEUE_MAXSIZE):
         mqtt_service._command_queue.put_nowait((time.monotonic(), "quantumPeripheralLightsCommand", "group15On"))
-    with patch.object(mqtt_service._rate_logger, "error") as mock_err:
+    with patch("mqtt_service.start_command_worker"), \
+         patch.object(mqtt_service._rate_logger, "error") as mock_err:
         mqtt_service.handle_message("quantumPeripheralLightsCommand", "group15On")
         assert any("mqtt_queue_full" in str(c) for c in mock_err.call_args_list)
 
@@ -800,3 +801,45 @@ def test_supervisor_backoff_and_control_net_id(tmp_path):
         assert plc._get_default_control_net_id() == gvl.parameter_list[0]["controllers"][0]["controller_net_id"]
     finally:
         gvl.control_net_id = orig_control
+
+
+# 22. Dead MQTT worker auto-restart, MySQL (loc, dttm) index check/create, and 30-day synced=1 backup cleanup
+def test_dead_mqtt_worker_restart_cloud_index_and_30d_cleanup(tmp_path):
+    import database as db
+    import mqtt_service
+
+    # Dead worker thread is restarted when a command arrives
+    mqtt_service.stop_command_worker()
+    assert mqtt_service._worker_thread is None
+    with patch("mqtt_service.plc.startLightGroup", return_value=True) as mock_light:
+        mqtt_service.handle_message("quantumPeripheralLightsCommand", "group15On")
+        mqtt_service._command_queue.join()
+        mock_light.assert_called_once_with(15)
+        assert mqtt_service._worker_thread is not None and mqtt_service._worker_thread.is_alive()
+    mqtt_service.stop_command_worker()
+
+    # ensure_cloud_index creates index when missing, skips when present
+    db._cloud_index_checked = False
+    mock_conn = MagicMock()
+    mock_cur = MagicMock()
+    mock_cur.fetchall.return_value = [("lightbridge_air_quality", 0, "PRIMARY", 1, "id")]
+    assert db.ensure_cloud_index(mock_cur, mock_conn) is True
+    assert any("CREATE INDEX" in str(c) for c in mock_cur.execute.call_args_list)
+
+    # 30-day backup cleanup deletes old synced=1 rows, never deletes synced=0
+    sqlite_file = str(tmp_path / "cleanup30.db")
+    conn = db._connect_sqlite(sqlite_file)
+    conn.execute(
+        "INSERT INTO local_lightbridge_air_quality (loc, dttm, dt, tm, temp, synced) "
+        "VALUES ('OLD-SYNCED', '2020-01-01 00:00:00', '2020-01-01', '00:00:00', 22.0, 1)"
+    )
+    conn.execute(
+        "INSERT INTO local_lightbridge_air_quality (loc, dttm, dt, tm, temp, synced) "
+        "VALUES ('OLD-UNSYNCED', '2020-01-01 00:00:00', '2020-01-01', '00:00:00', 22.0, 0)"
+    )
+    conn.commit()
+    deleted = db.cleanup_old_synced_rows(conn, retention_days=30)
+    assert deleted == 1
+    remaining = conn.execute("SELECT loc, synced FROM local_lightbridge_air_quality").fetchall()
+    conn.close()
+    assert [(r["loc"], r["synced"]) for r in remaining] == [("OLD-UNSYNCED", 0)]
