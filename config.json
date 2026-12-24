@@ -66,6 +66,7 @@
     "host": "claypot-db-instance.ci3ywfy1btrn.ap-south-1.rds.amazonaws.com",
     "user": "claypot_db_user",
     "password": "Claypot#2202$",
-    "database": "claypot_db"
+    "database": "lightbridge_db",
+    "table": "test_lightbridge_AQI"
   }
 }
