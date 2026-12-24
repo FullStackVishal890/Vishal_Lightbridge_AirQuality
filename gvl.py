@@ -1,3 +1,6 @@
+"""Global configuration and PLC/sensor parameter definitions."""
+
+from typing import Any, Dict, List, Optional, Tuple
 import pyads
 
 from config_loader import ConfigError, load_config
@@ -8,11 +11,10 @@ _logger = get_logger("gvl")
 client_id = 15
 location_id = 7
 zone_id = 11
-zone_name = ''
+zone_name = ""
 
 sendMqttData = False
 controller_port = 851  # use 801 for tc2, use 851 for tc3
-plc_val_prefix = '.'  # use . for tc2, use .GVL for tc3
 
 try:
     config = load_config()
@@ -22,7 +24,7 @@ except ConfigError as exc:
 
 _plc_cfg = config.get("plc", {})
 controller_port = int(_plc_cfg.get("controller_port", controller_port))
-plc_val_prefix = str(_plc_cfg.get("plc_val_prefix", plc_val_prefix))
+control_net_id: Optional[str] = _plc_cfg.get("control_net_id") or None
 
 # ============================================================
 # MQTT CONFIGURATION
@@ -30,1238 +32,109 @@ plc_val_prefix = str(_plc_cfg.get("plc_val_prefix", plc_val_prefix))
 
 mqtt_broker_details = config["mqtt"]
 _logger.info("Configuration loaded successfully")
-  
+
+_SENSOR_SPECS: Tuple[Tuple[str, str], ...] = (
+    ("temp", "temp"),
+    ("rh", "rh"),
+    ("co2", "co2"),
+    ("pm25", "p25"),
+    ("pm10", "pm10"),
+    ("tvoc", "tvoc"),
+)
 
 
-
-parameter_list = [
-    {
-        "device_type" : "airQuality",
-        "mqtt_topic" : "lightbridgeAirQuality",
-        "table" : "lightbridge_air_quality",
-        "frequency" : 3600,
-        "counter" : 0,
-        "controllers" : [
-            {      
-                # GND floor crisil
-                "controller_name": "CRISIL-AQI-GROUND-FLOOR-CX",
-                "controller_net_id": '192.168.20.52.1.1',
-                "dbWrite" : True,
-                "controllerObj": None,
-                "items" : [
-                    {
-                        "id" : "aq1",
-                        "name" : "FLOOR GROUND CRISIL",
-                        "parameters" : [
-                            
-                            {
-                                "PLCVariableName" : "cr_gnd_temp",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "temp",
-                                "columnName" : "temp",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":20
-                            },
-                            {
-                                "PLCVariableName" : "cr_gnd_rh",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "rh",
-                                "columnName" : "rh",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":21
-                            },
-                            {
-                                "PLCVariableName" : "cr_gnd_co2",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "co2",
-                                "columnName" : "co2",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":22
-                            },
-                            {
-                                "PLCVariableName" : "cr_gnd_pm25",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "pm25",
-                                "columnName" : "p25",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":23
-                            },
-                            {
-                                "PLCVariableName" : "cr_gnd_pm10",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "pm10",
-                                "columnName" : "pm10",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":24
-                            },
-                            {
-                                "PLCVariableName" : "cr_gnd_tvoc",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "tvoc",
-                                "columnName" : "tvoc",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":25
-                            }]
-                            
-                        
-                }]
-            },
-            # end of 1st controller 
-
-
+def _build_item(item_id: str, name: str, var_prefix: str) -> Dict[str, Any]:
+    """Build one sensor item dict with all 6 air-quality parameters."""
+    return {
+        "id": item_id,
+        "name": name,
+        "parameters": [
             {
-                # gnd floor plc  non-crisel
-                "controller_name": "GROUND-FLOOR-NON-CRISIL-CX",
-                "controller_net_id": '192.168.20.63.1.1',
-                "dbWrite" : True,
-                "controllerObj": None,
-                "items" : [
-                    
-                    {
-                        "id" : "aq2",
-                        "name" : "FLOOR GROUND NON-CRISIL",
-                        "parameters" : [
-                            
-                            {
-                                "PLCVariableName" : "gnd_temp",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "temp",
-                                "columnName" : "temp",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":20
-                            },
-                            {
-                                "PLCVariableName" : "gnd_rh",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "rh",
-                                "columnName" : "rh",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":21
-                            },
-                            {
-                                "PLCVariableName" : "gnd_co2",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "co2",
-                                "columnName" : "co2",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":22
-                            },
-                            {
-                                "PLCVariableName" : "gnd_pm25",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "pm25",
-                                "columnName" : "p25",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":23
-                            },
-                            {
-                                "PLCVariableName" : "gnd_pm10",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "pm10",
-                                "columnName" : "pm10",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":24
-                            },
-                            {
-                                "PLCVariableName" : "gnd_tvoc",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "tvoc",
-                                "columnName" : "tvoc",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":25
-                            }]
-                             
-                        
-                           
-                        
-                    },
-                    {
-                        "id" : "aq3",
-                        "name" : "FLOOR GROUND LIFT LOBBY NON-CRISIL",
-                        "parameters" : [
-                            {
-                                "PLCVariableName" : "gnd_ll_temp",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "temp",
-                                "columnName" : "temp",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":20
-                            },
-                            {
-                                "PLCVariableName" : "gnd_ll_rh",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "rh",
-                                "columnName" : "rh",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":21
-                            },
-                            {
-                                "PLCVariableName" : "gnd_ll_co2",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "co2",
-                                "columnName" : "co2",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":22
-                            },
-                            {
-                                "PLCVariableName" : "gnd_ll_pm25",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "pm25",
-                                "columnName" : "p25",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":23
-                            },
-                            {
-                                "PLCVariableName" : "gnd_ll_pm10",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "pm10",
-                                "columnName" : "pm10",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":24
-                            },
-                            {
-                                "PLCVariableName" : "gnd_ll_tvoc",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "tvoc",
-                                "columnName" : "tvoc",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":25
-                            }]
-                       
-                    },
-                    
-                    
-                ]
-            },#end 2ND controller
-
-
-
-            {
-                # 2ND floor plc 2,4 ,6 8 floor  non-crisel
-                "controller_name": "2ND-FLOOR-AQI-CX",
-                "controller_net_id": '192.168.20.66.1.1',
-                "dbWrite" : True,
-                "controllerObj": None,
-                "items" : [
-                    
-                    {
-                        
-                        "id" : "aq4",
-                        "name" : "FLOOR 2 NON-CRISIL",
-                        "parameters" : [
-                            
-                            {
-                                "PLCVariableName" : "floor2_temp",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "temp",
-                                "columnName" : "temp",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":20
-                            },
-                            {
-                                "PLCVariableName" : "floor2_rh",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "rh",
-                                "columnName" : "rh",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":21
-                            },
-                            {
-                                "PLCVariableName" : "floor2_co2",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "co2",
-                                "columnName" : "co2",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":22
-                            },
-                            {
-                                "PLCVariableName" : "floor2_pm25",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "pm25",
-                                "columnName" : "p25",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":23
-                            },
-                            {
-                                "PLCVariableName" : "floor2_pm10",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "pm10",
-                                "columnName" : "pm10",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":24
-                            },
-                            {
-                                "PLCVariableName" : "floor2_tvoc",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "tvoc",
-                                "columnName" : "tvoc",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":25
-                            }]
-                             
-                        
-                           
-                        
-                    },
-                    {
-                        "id" : "aq5",
-                        "name" : "FLOOR 4 NON-CRISIL",
-                        "parameters" : [
-                            {
-                                "PLCVariableName" : "floor4_temp",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "temp",
-                                "columnName" : "temp",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":20
-                            },
-                            {
-                                "PLCVariableName" : "floor4_rh",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "rh",
-                                "columnName" : "rh",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":21
-                            },
-                            {
-                                "PLCVariableName" : "floor4_co2",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "co2",
-                                "columnName" : "co2",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":22
-                            },
-                            {
-                                "PLCVariableName" : "floor4_pm25",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "pm25",
-                                "columnName" : "p25",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":23
-                            },
-                            {
-                                "PLCVariableName" : "floor4_pm10",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "pm10",
-                                "columnName" : "pm10",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":24
-                            },
-                            {
-                                "PLCVariableName" : "floor4_tvoc",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "tvoc",
-                                "columnName" : "tvoc",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":25
-                            }]
-                       
-                    },
-                    {
-                        "id" : "aq6",
-                        "name" : "FLOOR 6 NON-CRISIL",
-                        "parameters" : [
-                            {
-                                "PLCVariableName" : "floor6_temp",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "temp",
-                                "columnName" : "temp",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":20
-                            },
-                            {
-                                "PLCVariableName" : "floor6_rh",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "rh",
-                                "columnName" : "rh",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":21
-                            },
-                            {
-                                "PLCVariableName" : "floor6_co2",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "co2",
-                                "columnName" : "co2",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":22
-                            },
-                            {
-                                "PLCVariableName" : "floor6_pm25",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "pm25",
-                                "columnName" : "p25",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":23
-                            },
-                            {
-                                "PLCVariableName" : "floor6_pm10",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "pm10",
-                                "columnName" : "pm10",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":24
-                            },
-                            {
-                                "PLCVariableName" : "floor6_tvoc",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "tvoc",
-                                "columnName" : "tvoc",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":25
-                            }]
-                       
-                    },
-                    {
-                        "id" : "aq7",
-                        "name" : "FLOOR 8 NON-CRISIL",
-                        "parameters" : [
-                            {
-                                "PLCVariableName" : "floor8_temp",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "temp",
-                                "columnName" : "temp",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":20
-                            },
-                            {
-                                "PLCVariableName" : "floor8_rh",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "rh",
-                                "columnName" : "rh",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":21
-                            },
-                            {
-                                "PLCVariableName" : "floor8_co2",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "co2",
-                                "columnName" : "co2",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":22
-                            },
-                            {
-                                "PLCVariableName" : "floor8_pm25",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "pm25",
-                                "columnName" : "p25",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":23
-                            },
-                            {
-                                "PLCVariableName" : "floor8_pm10",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "pm10",
-                                "columnName" : "pm10",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":24
-                            },
-                            {
-                                "PLCVariableName" : "floor8_tvoc",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "tvoc",
-                                "columnName" : "tvoc",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":25
-                            }]
-                       
-                    },
-                    
-                    
-                ]
-            },#end 3RD controller
-
-
-
-
-            {
-                # 3RD floor plc 3,5 ,7 ,9 floor  non-crisel
-                "controller_name": "3RD-FLOOR-AQI-PLC-CX",
-                "controller_net_id": '192.168.20.67.1.1',
-                "dbWrite" : True,
-                "controllerObj": None,
-                "items" : [
-                    
-                    {
-                        "id" : "aq8",
-                        "name" : "FLOOR 3 NON-CRISIL",
-                        "parameters" : [
-                            
-                            {
-                                "PLCVariableName" : "floor3_temp",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "temp",
-                                "columnName" : "temp",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":20
-                            },
-                            {
-                                "PLCVariableName" : "floor3_rh",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "rh",
-                                "columnName" : "rh",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":21
-                            },
-                            {
-                                "PLCVariableName" : "floor3_co2",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "co2",
-                                "columnName" : "co2",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":22
-                            },
-                            {
-                                "PLCVariableName" : "floor3_pm25",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "pm25",
-                                "columnName" : "p25",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":23
-                            },
-                            {
-                                "PLCVariableName" : "floor3_pm10",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "pm10",
-                                "columnName" : "pm10",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":24
-                            },
-                            {
-                                "PLCVariableName" : "floor3_tvoc",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "tvoc",
-                                "columnName" : "tvoc",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":25
-                            }]
-                             
-                        
-                           
-                        
-                    },
-                    {
-                        "id" : "aq9",
-                        "name" : "FLOOR 5 NON-CRISIL",
-                        "parameters" : [
-                            {
-                                "PLCVariableName" : "floor5_temp",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "temp",
-                                "columnName" : "temp",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":20
-                            },
-                            {
-                                "PLCVariableName" : "floor5_rh",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "rh",
-                                "columnName" : "rh",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":21
-                            },
-                            {
-                                "PLCVariableName" : "floor5_co2",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "co2",
-                                "columnName" : "co2",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":22
-                            },
-                            {
-                                "PLCVariableName" : "floor5_pm25",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "pm25",
-                                "columnName" : "p25",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":23
-                            },
-                            {
-                                "PLCVariableName" : "floor5_pm10",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "pm10",
-                                "columnName" : "pm10",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":24
-                            },
-                            {
-                                "PLCVariableName" : "floor5_tvoc",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "tvoc",
-                                "columnName" : "tvoc",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":25
-                            }]
-                       
-                    },
-                    {
-                        "id" : "aq10",
-                        "name" : "FLOOR 7 NON-CRISIL",
-                        "parameters" : [
-                            {
-                                "PLCVariableName" : "floor7_temp",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "temp",
-                                "columnName" : "temp",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":20
-                            },
-                            {
-                                "PLCVariableName" : "floor7_rh",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "rh",
-                                "columnName" : "rh",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":21
-                            },
-                            {
-                                "PLCVariableName" : "floor7_co2",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "co2",
-                                "columnName" : "co2",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":22
-                            },
-                            {
-                                "PLCVariableName" : "floor7_pm25",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "pm25",
-                                "columnName" : "p25",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":23
-                            },
-                            {
-                                "PLCVariableName" : "floor7_pm10",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "pm10",
-                                "columnName" : "pm10",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":24
-                            },
-                            {
-                                "PLCVariableName" : "floor7_tvoc",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "tvoc",
-                                "columnName" : "tvoc",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":25
-                            }]
-                       
-                    },
-                    {
-                        "id" : "aq11",
-                        "name" : "FLOOR 9 NON-CRISIL",
-                        "parameters" : [
-                            {
-                                "PLCVariableName" : "floor9_temp",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "temp",
-                                "columnName" : "temp",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":20
-                            },
-                            {
-                                "PLCVariableName" : "floor9_rh",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "rh",
-                                "columnName" : "rh",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":21
-                            },
-                            {
-                                "PLCVariableName" : "floor9_co2",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "co2",
-                                "columnName" : "co2",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":22
-                            },
-                            {
-                                "PLCVariableName" : "floor9_pm25",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "pm25",
-                                "columnName" : "p25",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":23
-                            },
-                            {
-                                "PLCVariableName" : "floor9_pm10",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "pm10",
-                                "columnName" : "pm10",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":24
-                            },
-                            {
-                                "PLCVariableName" : "floor9_tvoc",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "tvoc",
-                                "columnName" : "tvoc",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":25
-                            }]
-                       
-                    },
-                    
-                    
-                ]
-            },#end 4TH controller
-
-
-
-            {
-                # 10TH floor plc 10,11 ,12 ,13,14,15 floor  non-crisel
-                "controller_name": "10THFLR-CRISIL-PLC",
-                "controller_net_id": '192.168.20.51.1.1',
-                "dbWrite" : True,
-                "controllerObj": None,
-                "items" : [
-                    
-                    {
-                        "id" : "aq12",
-                        "name" : "FLOOR 10 CRISIL",
-                        "parameters" : [
-                           
-                            {
-                                "PLCVariableName" : "floor10_temp",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "temp",
-                                "columnName" : "temp",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":20
-                            },
-                            {
-                                "PLCVariableName" : "floor10_rh",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "rh",
-                                "columnName" : "rh",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":21
-                            },
-                            {
-                                "PLCVariableName" : "floor10_co2",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "co2",
-                                "columnName" : "co2",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":22
-                            },
-                            {
-                                "PLCVariableName" : "floor10_pm25",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "pm25",
-                                "columnName" : "p25",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":23
-                            },
-                            {
-                                "PLCVariableName" : "floor10_pm10",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "pm10",
-                                "columnName" : "pm10",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":24
-                            },
-                            {
-                                "PLCVariableName" : "floor10_tvoc",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "tvoc",
-                                "columnName" : "tvoc",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":25
-                            }]
-                             
-                        
-                           
-                        
-                    },
-                    {
-                        "id" : "aq13",
-                        "name" : "FLOOR 11 CRISIL",
-                        "parameters" : [
-                            {
-                                "PLCVariableName" : "floor11_temp",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "temp",
-                                "columnName" : "temp",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":20
-                            },
-                            {
-                                "PLCVariableName" : "floor11_rh",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "rh",
-                                "columnName" : "rh",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":21
-                            },
-                            {
-                                "PLCVariableName" : "floor11_co2",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "co2",
-                                "columnName" : "co2",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":22
-                            },
-                            {
-                                "PLCVariableName" : "floor11_pm25",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "pm25",
-                                "columnName" : "p25",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":23
-                            },
-                            {
-                                "PLCVariableName" : "floor11_pm10",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "pm10",
-                                "columnName" : "pm10",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":24
-                            },
-                            {
-                                "PLCVariableName" : "floor11_tvoc",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "tvoc",
-                                "columnName" : "tvoc",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":25
-                            }]
-                       
-                    },
-                    {
-                        "id" : "aq14",
-                        "name" : "FLOOR 12 CRISIL",
-                        "parameters" : [
-                            {
-                                "PLCVariableName" : "floor12_temp",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "temp",
-                                "columnName" : "temp",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":20
-                            },
-                            {
-                                "PLCVariableName" : "floor12_rh",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "rh",
-                                "columnName" : "rh",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":21
-                            },
-                            {
-                                "PLCVariableName" : "floor12_co2",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "co2",
-                                "columnName" : "co2",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":22
-                            },
-                            {
-                                "PLCVariableName" : "floor12_pm25",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "pm25",
-                                "columnName" : "p25",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":23
-                            },
-                            {
-                                "PLCVariableName" : "floor12_pm10",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "pm10",
-                                "columnName" : "pm10",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":24
-                            },
-                            {
-                                "PLCVariableName" : "floor12_tvoc",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "tvoc",
-                                "columnName" : "tvoc",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":25
-                            }]
-                       
-                    },
-                    {
-                        "id" : "aq15",
-                        "name" : "FLOOR 13 CRISIL",
-                        "parameters" : [
-                            {
-                                "PLCVariableName" : "floor13_temp",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "temp",
-                                "columnName" : "temp",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":20
-                            },
-                            {
-                                "PLCVariableName" : "floor13_rh",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "rh",
-                                "columnName" : "rh",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":21
-                            },
-                            {
-                                "PLCVariableName" : "floor13_co2",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "co2",
-                                "columnName" : "co2",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":22
-                            },
-                            {
-                                "PLCVariableName" : "floor13_pm25",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "pm25",
-                                "columnName" : "p25",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":23
-                            },
-                            {
-                                "PLCVariableName" : "floor13_pm10",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "pm10",
-                                "columnName" : "pm10",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":24
-                            },
-                            {
-                                "PLCVariableName" : "floor13_tvoc",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "tvoc",
-                                "columnName" : "tvoc",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":25
-                            }]
-                       
-                    },
-                    {
-                        "id" : "aq16",
-                        "name" : "FLOOR 14 CRISIL",
-                        "parameters" : [
-                            {
-                                "PLCVariableName" : "floor14_temp",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "temp",
-                                "columnName" : "temp",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":20
-                            },
-                            {
-                                "PLCVariableName" : "floor14_rh",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "rh",
-                                "columnName" : "rh",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":21
-                            },
-                            {
-                                "PLCVariableName" : "floor14_co2",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "co2",
-                                "columnName" : "co2",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":22
-                            },
-                            {
-                                "PLCVariableName" : "floor14_pm25",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "pm25",
-                                "columnName" : "p25",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":23
-                            },
-                            {
-                                "PLCVariableName" : "floor14_pm10",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "pm10",
-                                "columnName" : "pm10",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":24
-                            },
-                            {
-                                "PLCVariableName" : "floor14_tvoc",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "tvoc",
-                                "columnName" : "tvoc",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":25
-                            }]
-                       
-                    },
-                    {
-                        "id" : "aq17",
-                        "name" : "FLOOR 15 CRISIL",
-                        "parameters" : [
-                            {
-                                "PLCVariableName" : "floor15_temp",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "temp",
-                                "columnName" : "temp",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":20
-                            },
-                            {
-                                "PLCVariableName" : "floor15_rh",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "rh",
-                                "columnName" : "rh",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":21
-                            },
-                            {
-                                "PLCVariableName" : "floor15_co2",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "co2",
-                                "columnName" : "co2",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":22
-                            },
-                            {
-                                "PLCVariableName" : "floor15_pm25",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "pm25",
-                                "columnName" : "p25",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":23
-                            },
-                            {
-                                "PLCVariableName" : "floor15_pm10",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "pm10",
-                                "columnName" : "pm10",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":24
-                            },
-                            {
-                                "PLCVariableName" : "floor15_tvoc",
-                                "PLCVariableDataType" : pyads.PLCTYPE_REAL,
-                                "MQTTVariableName" : "tvoc",
-                                "columnName" : "tvoc",
-                                #"columnName": "sensor_value",
-                                "lastValue" : 0,
-                                "dbWrite":True,
-                                #"default_value":25
-                            }]
-                       
-                    },
-                    
-                    
-                ]
-            },#end 5TH controller
-            
-        ]
+                "PLCVariableName": f"{var_prefix}_{mqtt_var}",
+                "PLCVariableDataType": pyads.PLCTYPE_REAL,
+                "MQTTVariableName": mqtt_var,
+                "columnName": col_name,
+                "lastValue": 0,
+                "dbWrite": True,
+            }
+            for mqtt_var, col_name in _SENSOR_SPECS
+        ],
     }
-        ]
 
 
+def _build_controller(
+    name: str, net_id: str, items: List[Tuple[str, str, str]]
+) -> Dict[str, Any]:
+    """Build one PLC controller dict."""
+    return {
+        "controller_name": name,
+        "controller_net_id": net_id,
+        "dbWrite": True,
+        "controllerObj": None,
+        "items": [_build_item(item_id, item_name, prefix) for item_id, item_name, prefix in items],
+    }
+
+
+parameter_list: List[Dict[str, Any]] = [
+    {
+        "device_type": "airQuality",
+        "mqtt_topic": "lightbridgeAirQuality",
+        "table": "lightbridge_air_quality",
+        "frequency": 3600,
+        "counter": 0,
+        "controllers": [
+            _build_controller(
+                "CRISIL-AQI-GROUND-FLOOR-CX",
+                "192.168.20.52.1.1",
+                [("aq1", "FLOOR GROUND CRISIL", "cr_gnd")],
+            ),
+            _build_controller(
+                "GROUND-FLOOR-NON-CRISIL-CX",
+                "192.168.20.63.1.1",
+                [
+                    ("aq2", "FLOOR GROUND NON-CRISIL", "gnd"),
+                    ("aq3", "FLOOR GROUND LIFT LOBBY NON-CRISIL", "gnd_ll"),
+                ],
+            ),
+            _build_controller(
+                "2ND-FLOOR-AQI-CX",
+                "192.168.20.66.1.1",
+                [
+                    ("aq4", "FLOOR 2 NON-CRISIL", "floor2"),
+                    ("aq5", "FLOOR 4 NON-CRISIL", "floor4"),
+                    ("aq6", "FLOOR 6 NON-CRISIL", "floor6"),
+                    ("aq7", "FLOOR 8 NON-CRISIL", "floor8"),
+                ],
+            ),
+            _build_controller(
+                "3RD-FLOOR-AQI-PLC-CX",
+                "192.168.20.67.1.1",
+                [
+                    ("aq8", "FLOOR 3 NON-CRISIL", "floor3"),
+                    ("aq9", "FLOOR 5 NON-CRISIL", "floor5"),
+                    ("aq10", "FLOOR 7 NON-CRISIL", "floor7"),
+                    ("aq11", "FLOOR 9 NON-CRISIL", "floor9"),
+                ],
+            ),
+            _build_controller(
+                "10THFLR-CRISIL-PLC",
+                "192.168.20.51.1.1",
+                [
+                    ("aq12", "FLOOR 10 CRISIL", "floor10"),
+                    ("aq13", "FLOOR 11 CRISIL", "floor11"),
+                    ("aq14", "FLOOR 12 CRISIL", "floor12"),
+                    ("aq15", "FLOOR 13 CRISIL", "floor13"),
+                    ("aq16", "FLOOR 14 CRISIL", "floor14"),
+                    ("aq17", "FLOOR 15 CRISIL", "floor15"),
+                ],
+            ),
+        ],
+    }
+]
 
 pyads_datatype_map = {
-    'REAL' : pyads.PLCTYPE_REAL,
-    'BOOL' : pyads.PLCTYPE_BOOL
+    "REAL": pyads.PLCTYPE_REAL,
+    "BOOL": pyads.PLCTYPE_BOOL,
 }
 
 _net_id_overrides = {
@@ -1279,5 +152,5 @@ if _net_id_overrides:
 previous_temperature_reading = 0
 temperature_difference_trigger = 0.005
 fan_trigger_temperature = 30
-fan_mode = 0 #0- auto,1-manual
-fan_status=0
+fan_mode = 0  # 0- auto, 1-manual
+fan_status = 0

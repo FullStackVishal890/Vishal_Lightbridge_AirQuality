@@ -14,7 +14,7 @@
   },
   "plc": {
     "controller_port": 851,
-    "plc_val_prefix": ".",
+    "control_net_id": "192.168.20.52.1.1",
     "controllers": [
       {
         "controller_name": "CRISIL-AQI-GROUND-FLOOR-CX",

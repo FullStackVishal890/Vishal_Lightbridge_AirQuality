@@ -4,6 +4,7 @@ import logging
 from logging.handlers import RotatingFileHandler
 import os
 import re
+import threading
 import time
 from typing import Dict, Optional, Tuple
 
@@ -101,12 +102,30 @@ def get_logger(module_name: str, controller: str = "-") -> logging.LoggerAdapter
     return logging.LoggerAdapter(base, {"controller": controller})
 
 
+def get_error_cooldown_seconds(default: float = 300.0) -> float:
+    """Read logging.error_cooldown_seconds from config, falling back to default."""
+    try:
+        from config_loader import load_config
+
+        val = load_config().get("logging", {}).get("error_cooldown_seconds")
+        if val is not None:
+            return max(1.0, float(val))
+    except Exception:
+        pass
+    return default
+
+
 class RateLimitedLogger:
     """Suppress repeated identical error messages until cooldown expires or state recovers."""
 
-    def __init__(self, cooldown_seconds: float = 300.0) -> None:
-        self.cooldown_seconds = cooldown_seconds
+    def __init__(self, cooldown_seconds: Optional[float] = None) -> None:
+        self.cooldown_seconds = (
+            float(cooldown_seconds)
+            if cooldown_seconds is not None
+            else get_error_cooldown_seconds()
+        )
         self._state: Dict[Tuple[str, str], Dict[str, object]] = {}
+        self._lock = threading.Lock()
 
     def error(
         self,
@@ -118,29 +137,39 @@ class RateLimitedLogger:
         """Log an error if new or past cooldown; returns True if logged."""
         now = time.monotonic()
         state_key = (controller, key)
-        entry = self._state.get(state_key)
+        with self._lock:
+            entry = self._state.get(state_key)
 
-        if entry is None:
-            self._state[state_key] = {
-                "last_logged": now,
-                "suppressed": 0,
-                "last_msg": message,
-            }
-            logger.error(message, extra={"controller": controller})
-            return True
+            if entry is None:
+                self._state[state_key] = {
+                    "last_logged": now,
+                    "suppressed": 0,
+                    "last_msg": message,
+                }
+                should_log = True
+                log_msg = message
+            else:
+                elapsed = now - float(entry["last_logged"])
+                if elapsed >= self.cooldown_seconds or entry["last_msg"] != message:
+                    suppressed = int(entry["suppressed"])
+                    suffix = (
+                        f" (repeated {suppressed} time(s) since last log)"
+                        if suppressed > 0
+                        else ""
+                    )
+                    entry["last_logged"] = now
+                    entry["suppressed"] = 0
+                    entry["last_msg"] = message
+                    should_log = True
+                    log_msg = f"{message}{suffix}"
+                else:
+                    entry["suppressed"] = int(entry["suppressed"]) + 1
+                    should_log = False
+                    log_msg = ""
 
-        elapsed = now - float(entry["last_logged"])
-        if elapsed >= self.cooldown_seconds or entry["last_msg"] != message:
-            suppressed = int(entry["suppressed"])
-            suffix = f" (repeated {suppressed} time(s) since last log)" if suppressed > 0 else ""
-            entry["last_logged"] = now
-            entry["suppressed"] = 0
-            entry["last_msg"] = message
-            logger.error(f"{message}{suffix}", extra={"controller": controller})
-            return True
-
-        entry["suppressed"] = int(entry["suppressed"]) + 1
-        return False
+        if should_log:
+            logger.error(log_msg, extra={"controller": controller})
+        return should_log
 
     def clear(
         self,
@@ -151,7 +180,8 @@ class RateLimitedLogger:
     ) -> None:
         """Clear error state on recovery and optionally log a recovery notice."""
         state_key = (controller, key)
-        entry = self._state.pop(state_key, None)
+        with self._lock:
+            entry = self._state.pop(state_key, None)
         if entry is not None and logger is not None and recovery_message:
             suppressed = int(entry["suppressed"])
             suffix = f" (after {suppressed} suppressed error(s))" if suppressed > 0 else ""

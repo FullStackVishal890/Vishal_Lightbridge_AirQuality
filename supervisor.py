@@ -22,8 +22,10 @@ except ConfigError:
     _sup_intervals = {}
 
 HEARTBEAT_TIMEOUT_SECONDS = float(_sup_intervals.get("heartbeat_timeout_seconds", 60.0))
+RESTART_LIMIT_SECONDS = float(_sup_intervals.get("restart_limit_seconds", 120.0))
 POLL_INTERVAL_SECONDS = 5.0
 RESTART_DELAY_SECONDS = 3.0
+MAX_BACKOFF_SECONDS = 60.0
 
 setup_logging(log_file=SUPERVISOR_LOG_FILE)
 _logger = get_logger("supervisor")
@@ -53,16 +55,34 @@ class WorkerSupervisor:
         heartbeat_timeout: float = HEARTBEAT_TIMEOUT_SECONDS,
         poll_interval: float = POLL_INTERVAL_SECONDS,
         restart_delay: float = RESTART_DELAY_SECONDS,
+        restart_limit_seconds: float = RESTART_LIMIT_SECONDS,
+        max_backoff: float = MAX_BACKOFF_SECONDS,
     ) -> None:
         self.worker_cmd = worker_cmd or [sys.executable, DEFAULT_WORKER_SCRIPT]
         self.heartbeat_file = heartbeat_file
         self.heartbeat_timeout = heartbeat_timeout
         self.poll_interval = poll_interval
         self.restart_delay = restart_delay
+        self.restart_limit_seconds = restart_limit_seconds
+        self.max_backoff = max_backoff
         self.process: Optional[subprocess.Popen] = None
         self.process_start_time: float = 0.0
         self.running = True
         self.restart_count = 0
+        self.consecutive_rapid_restarts = 0
+
+    def _compute_restart_delay(self, uptime: float, exit_code: Optional[int] = None) -> float:
+        """Compute backoff delay, resetting rapid-restart counter after stable uptime."""
+        if uptime >= self.restart_limit_seconds:
+            self.consecutive_rapid_restarts = 0
+
+        exponent = min(self.consecutive_rapid_restarts, 5)
+        delay = min(self.max_backoff, self.restart_delay * (2 ** exponent))
+        if exit_code == 2 and self.consecutive_rapid_restarts == 0:
+            # Give a brief extra pause on configuration errors without breaking 120s recovery.
+            delay = min(self.max_backoff, max(delay, self.restart_delay * 2))
+        self.consecutive_rapid_restarts += 1
+        return delay
 
     def start_worker(self) -> None:
         """Spawn the worker subprocess and reset startup grace window."""
@@ -98,27 +118,39 @@ class WorkerSupervisor:
             self.start_worker()
             return None
 
+        now = time.time()
+        uptime = now - self.process_start_time
+
         exit_code = self.process.poll()
         if exit_code is not None:
-            _logger.error(f"Worker exited unexpectedly with code {exit_code}; restarting...")
-            time.sleep(self.restart_delay)
+            delay = self._compute_restart_delay(uptime, exit_code=exit_code)
+            if exit_code == 2:
+                _logger.error(
+                    f"Worker exited with configuration error (code 2); "
+                    f"backing off {delay:.1f}s before restart (rapid_restarts={self.consecutive_rapid_restarts})."
+                )
+            else:
+                _logger.error(
+                    f"Worker exited unexpectedly with code {exit_code}; "
+                    f"restarting in {delay:.1f}s (rapid_restarts={self.consecutive_rapid_restarts})..."
+                )
+            time.sleep(delay)
             if not self.running:
                 return "crashed"
             self.restart_count += 1
             self.start_worker()
             return "crashed"
 
-        now = time.time()
-        uptime = now - self.process_start_time
         if uptime > self.heartbeat_timeout:
             age = read_heartbeat_age(self.heartbeat_file, now=now)
             if age is None or age > self.heartbeat_timeout:
+                delay = self._compute_restart_delay(uptime)
                 _logger.error(
                     f"Worker heartbeat stale (age={age}s > {self.heartbeat_timeout}s); "
-                    "killing frozen worker and restarting..."
+                    f"killing frozen worker and restarting in {delay:.1f}s..."
                 )
                 self.stop_worker()
-                time.sleep(self.restart_delay)
+                time.sleep(delay)
                 if not self.running:
                     return "frozen"
                 self.restart_count += 1

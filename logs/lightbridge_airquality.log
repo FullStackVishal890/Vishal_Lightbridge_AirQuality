@@ -386,3 +386,615 @@
 2026-12-23 11:34:01 | ERROR | lightbridge.plc | - | All sensor parameters failed for FLOOR GROUND CRISIL; skipping empty reading.
 2026-12-23 11:34:01 | INFO | lightbridge.database | - | Cloud sync complete: 60 inserted, 0 deduplicated.
 2026-12-24 12:11:51 | INFO | lightbridge.gvl | - | Configuration loaded successfully
+2026-12-24 14:23:07 | INFO | lightbridge.gvl | - | Configuration loaded successfully
+2026-12-24 14:23:07 | ERROR | lightbridge.plc | - | Controller 192.168.20.52.1.1 unreachable on startup: PLC 1 offline
+2026-12-24 14:23:07 | INFO | lightbridge.plc | - | Controller 192.168.20.63.1.1 available=True
+2026-12-24 14:23:07 | INFO | lightbridge.plc | - | Controller 192.168.20.66.1.1 available=True
+2026-12-24 14:23:07 | INFO | lightbridge.plc | - | Controller 192.168.20.67.1.1 available=True
+2026-12-24 14:23:07 | INFO | lightbridge.plc | - | Controller 192.168.20.51.1.1 available=True
+2026-12-24 14:23:07 | ERROR | lightbridge.plc | - | Unable to connect to PLC 192.168.20.52.1.1: PLC 1 offline
+2026-12-24 14:23:07 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.gnd_co2: CO2 sensor read timeout
+2026-12-24 14:23:07 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.gnd_ll_co2: CO2 sensor read timeout
+2026-12-24 14:23:07 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor2_co2: CO2 sensor read timeout
+2026-12-24 14:23:07 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor4_co2: CO2 sensor read timeout
+2026-12-24 14:23:07 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor6_co2: CO2 sensor read timeout
+2026-12-24 14:23:07 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor8_co2: CO2 sensor read timeout
+2026-12-24 14:23:07 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor3_co2: CO2 sensor read timeout
+2026-12-24 14:23:07 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor5_co2: CO2 sensor read timeout
+2026-12-24 14:23:07 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor7_co2: CO2 sensor read timeout
+2026-12-24 14:23:07 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor9_co2: CO2 sensor read timeout
+2026-12-24 14:23:07 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor10_co2: CO2 sensor read timeout
+2026-12-24 14:23:07 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor11_co2: CO2 sensor read timeout
+2026-12-24 14:23:07 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor12_co2: CO2 sensor read timeout
+2026-12-24 14:23:07 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor13_co2: CO2 sensor read timeout
+2026-12-24 14:23:07 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor14_co2: CO2 sensor read timeout
+2026-12-24 14:23:07 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor15_co2: CO2 sensor read timeout
+2026-12-24 14:23:07 | ERROR | lightbridge.plc | - | Controller 192.168.20.52.1.1 unreachable on startup: All offline
+2026-12-24 14:23:07 | ERROR | lightbridge.plc | - | Controller 192.168.20.63.1.1 unreachable on startup: All offline
+2026-12-24 14:23:07 | ERROR | lightbridge.plc | - | Controller 192.168.20.66.1.1 unreachable on startup: All offline
+2026-12-24 14:23:07 | ERROR | lightbridge.plc | - | Controller 192.168.20.67.1.1 unreachable on startup: All offline
+2026-12-24 14:23:07 | ERROR | lightbridge.plc | - | Controller 192.168.20.51.1.1 unreachable on startup: All offline
+2026-12-24 14:23:07 | ERROR | lightbridge.database | - | Cloud database sync failed (pending rows preserved in SQLite): Simulated internet down
+2026-12-24 14:23:07 | INFO | lightbridge.database | - | Cloud database sync recovered.
+2026-12-24 14:23:07 | INFO | lightbridge.database | - | Cloud sync complete: 1 inserted, 1 deduplicated.
+2026-12-24 14:23:07 | INFO | lightbridge.main | - | Saved 5 reading(s) to local SQLite.
+2026-12-24 14:23:07 | INFO | lightbridge.main | - | Saved 5 reading(s) to local SQLite.
+2026-12-24 14:23:07 | INFO | lightbridge.main | - | Saved 5 reading(s) to local SQLite.
+2026-12-24 14:23:07 | INFO | lightbridge.mqtt | - | MQTT connect initiated to CHANGE_ME:1883
+2026-12-24 14:23:07 | ERROR | lightbridge.mqtt | - | Invalid MQTT payload on 'octopus-fan-command': Expecting property name enclosed in double quotes: line 1 column 2 (char 1)
+2026-12-24 14:23:07 | INFO | lightbridge.mqtt | - | Received on-demand data request from MQTT client.
+2026-12-24 14:23:07 | ERROR | lightbridge.mqtt | - | MQTT publish skipped on 'lightbridgeAirQuality': broker not connected.
+2026-12-24 14:23:07 | ERROR | lightbridge.test | PLC1 | same error
+2026-12-24 14:23:07 | INFO | lightbridge.test | PLC1 | recovered (after 1 suppressed error(s))
+2026-12-24 14:23:07 | INFO | lightbridge.supervisor | - | Started worker PID=29256: C:\Program Files\Python314\python.exe -c import sys; sys.exit(1)
+2026-12-24 14:23:07 | ERROR | lightbridge.supervisor | - | Worker exited unexpectedly with code 1; restarting...
+2026-12-24 14:23:07 | INFO | lightbridge.supervisor | - | Started worker PID=22808: C:\Program Files\Python314\python.exe -c import sys; sys.exit(1)
+2026-12-24 14:23:07 | INFO | lightbridge.supervisor | - | Started worker PID=21476: C:\Program Files\Python314\python.exe -c import time; time.sleep(60)
+2026-12-24 14:23:08 | ERROR | lightbridge.supervisor | - | Worker heartbeat stale (age=Nones > 0.3s); killing frozen worker and restarting...
+2026-12-24 14:23:08 | INFO | lightbridge.supervisor | - | Started worker PID=19940: C:\Program Files\Python314\python.exe -c import time; time.sleep(60)
+2026-12-24 14:23:08 | INFO | lightbridge.database | - | Legacy local MySQL migration complete: 1 migrated, 1 skipped.
+2026-12-24 14:23:08 | INFO | lightbridge.web_service | - | Connecting to AWS for zone data (client=15, location=7, zone=11)...
+2026-12-24 14:23:08 | WARNING | lightbridge.web_service | - | No data available from the AWS server.
+2026-12-24 14:23:08 | INFO | lightbridge.plc | - | Controller 192.168.20.52.1.1 connection recovered.
+2026-12-24 14:23:08 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_temp: Sensor disconnected
+2026-12-24 14:23:08 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_rh: Sensor disconnected
+2026-12-24 14:23:08 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_co2: Sensor disconnected
+2026-12-24 14:23:08 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_pm25: Sensor disconnected
+2026-12-24 14:23:08 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_pm10: Sensor disconnected
+2026-12-24 14:23:08 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_tvoc: Sensor disconnected
+2026-12-24 14:23:08 | ERROR | lightbridge.plc | - | All sensor parameters failed for FLOOR GROUND CRISIL; skipping empty reading.
+2026-12-24 14:23:08 | INFO | lightbridge.database | - | Cloud sync complete: 60 inserted, 0 deduplicated.
+2026-12-24 14:24:50 | INFO | lightbridge.gvl | - | Configuration loaded successfully
+2026-12-24 14:24:50 | ERROR | lightbridge.plc | - | Controller 192.168.20.52.1.1 unreachable on startup: PLC 1 offline
+2026-12-24 14:24:50 | INFO | lightbridge.plc | - | Controller 192.168.20.63.1.1 available=True
+2026-12-24 14:24:50 | INFO | lightbridge.plc | - | Controller 192.168.20.66.1.1 available=True
+2026-12-24 14:24:50 | INFO | lightbridge.plc | - | Controller 192.168.20.67.1.1 available=True
+2026-12-24 14:24:50 | INFO | lightbridge.plc | - | Controller 192.168.20.51.1.1 available=True
+2026-12-24 14:24:50 | ERROR | lightbridge.plc | - | Unable to connect to PLC 192.168.20.52.1.1: PLC 1 offline
+2026-12-24 14:24:50 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.gnd_co2: CO2 sensor read timeout
+2026-12-24 14:24:50 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.gnd_ll_co2: CO2 sensor read timeout
+2026-12-24 14:24:50 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor2_co2: CO2 sensor read timeout
+2026-12-24 14:24:50 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor4_co2: CO2 sensor read timeout
+2026-12-24 14:24:50 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor6_co2: CO2 sensor read timeout
+2026-12-24 14:24:50 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor8_co2: CO2 sensor read timeout
+2026-12-24 14:24:50 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor3_co2: CO2 sensor read timeout
+2026-12-24 14:24:50 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor5_co2: CO2 sensor read timeout
+2026-12-24 14:24:50 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor7_co2: CO2 sensor read timeout
+2026-12-24 14:24:50 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor9_co2: CO2 sensor read timeout
+2026-12-24 14:24:50 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor10_co2: CO2 sensor read timeout
+2026-12-24 14:24:50 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor11_co2: CO2 sensor read timeout
+2026-12-24 14:24:50 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor12_co2: CO2 sensor read timeout
+2026-12-24 14:24:50 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor13_co2: CO2 sensor read timeout
+2026-12-24 14:24:50 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor14_co2: CO2 sensor read timeout
+2026-12-24 14:24:50 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor15_co2: CO2 sensor read timeout
+2026-12-24 14:24:50 | ERROR | lightbridge.plc | - | Controller 192.168.20.52.1.1 unreachable on startup: All offline
+2026-12-24 14:24:50 | ERROR | lightbridge.plc | - | Controller 192.168.20.63.1.1 unreachable on startup: All offline
+2026-12-24 14:24:50 | ERROR | lightbridge.plc | - | Controller 192.168.20.66.1.1 unreachable on startup: All offline
+2026-12-24 14:24:50 | ERROR | lightbridge.plc | - | Controller 192.168.20.67.1.1 unreachable on startup: All offline
+2026-12-24 14:24:50 | ERROR | lightbridge.plc | - | Controller 192.168.20.51.1.1 unreachable on startup: All offline
+2026-12-24 14:24:50 | ERROR | lightbridge.database | - | Cloud database sync failed (pending rows preserved in SQLite): Simulated internet down
+2026-12-24 14:24:50 | INFO | lightbridge.database | - | Cloud database sync recovered.
+2026-12-24 14:24:50 | INFO | lightbridge.database | - | Cloud sync complete: 1 inserted, 1 deduplicated and cleared from SQLite.
+2026-12-24 14:24:50 | INFO | lightbridge.main | - | Saved 5 reading(s) to local SQLite.
+2026-12-24 14:24:50 | INFO | lightbridge.main | - | Saved 5 reading(s) to local SQLite.
+2026-12-24 14:24:50 | INFO | lightbridge.main | - | Saved 5 reading(s) to local SQLite.
+2026-12-24 14:24:50 | INFO | lightbridge.mqtt | - | MQTT connect initiated to CHANGE_ME:1883
+2026-12-24 14:24:50 | ERROR | lightbridge.mqtt | - | Invalid MQTT payload on 'octopus-fan-command': Expecting property name enclosed in double quotes: line 1 column 2 (char 1)
+2026-12-24 14:24:50 | INFO | lightbridge.mqtt | - | Received on-demand data request from MQTT client.
+2026-12-24 14:24:50 | ERROR | lightbridge.mqtt | - | MQTT publish skipped on 'lightbridgeAirQuality': broker not connected.
+2026-12-24 14:24:50 | ERROR | lightbridge.test | PLC1 | same error
+2026-12-24 14:24:50 | INFO | lightbridge.test | PLC1 | recovered (after 1 suppressed error(s))
+2026-12-24 14:24:50 | INFO | lightbridge.supervisor | - | Started worker PID=13704: C:\Program Files\Python314\python.exe -c import sys; sys.exit(1)
+2026-12-24 14:24:50 | ERROR | lightbridge.supervisor | - | Worker exited unexpectedly with code 1; restarting...
+2026-12-24 14:24:51 | INFO | lightbridge.supervisor | - | Started worker PID=3928: C:\Program Files\Python314\python.exe -c import sys; sys.exit(1)
+2026-12-24 14:24:51 | INFO | lightbridge.supervisor | - | Started worker PID=3876: C:\Program Files\Python314\python.exe -c import time; time.sleep(60)
+2026-12-24 14:24:51 | ERROR | lightbridge.supervisor | - | Worker heartbeat stale (age=Nones > 0.3s); killing frozen worker and restarting...
+2026-12-24 14:24:51 | INFO | lightbridge.supervisor | - | Started worker PID=2848: C:\Program Files\Python314\python.exe -c import time; time.sleep(60)
+2026-12-24 14:24:51 | INFO | lightbridge.database | - | Legacy local MySQL migration complete: 1 migrated, 1 skipped.
+2026-12-24 14:24:51 | INFO | lightbridge.web_service | - | Connecting to AWS for zone data (client=15, location=7, zone=11)...
+2026-12-24 14:24:51 | WARNING | lightbridge.web_service | - | No data available from the AWS server.
+2026-12-24 14:24:51 | INFO | lightbridge.plc | - | Controller 192.168.20.52.1.1 connection recovered.
+2026-12-24 14:24:51 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_temp: Sensor disconnected
+2026-12-24 14:24:51 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_rh: Sensor disconnected
+2026-12-24 14:24:51 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_co2: Sensor disconnected
+2026-12-24 14:24:51 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_pm25: Sensor disconnected
+2026-12-24 14:24:51 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_pm10: Sensor disconnected
+2026-12-24 14:24:51 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_tvoc: Sensor disconnected
+2026-12-24 14:24:51 | ERROR | lightbridge.plc | - | All sensor parameters failed for FLOOR GROUND CRISIL; skipping empty reading.
+2026-12-24 14:24:52 | INFO | lightbridge.database | - | Cloud sync complete: 60 inserted, 0 deduplicated and cleared from SQLite.
+2026-12-24 14:25:03 | INFO | lightbridge.gvl | - | Configuration loaded successfully
+2026-12-24 14:25:03 | ERROR | lightbridge.plc | - | Controller 192.168.20.52.1.1 unreachable on startup: PLC 1 offline
+2026-12-24 14:25:03 | INFO | lightbridge.plc | - | Controller 192.168.20.63.1.1 available=True
+2026-12-24 14:25:03 | INFO | lightbridge.plc | - | Controller 192.168.20.66.1.1 available=True
+2026-12-24 14:25:03 | INFO | lightbridge.plc | - | Controller 192.168.20.67.1.1 available=True
+2026-12-24 14:25:03 | INFO | lightbridge.plc | - | Controller 192.168.20.51.1.1 available=True
+2026-12-24 14:25:03 | ERROR | lightbridge.plc | - | Unable to connect to PLC 192.168.20.52.1.1: PLC 1 offline
+2026-12-24 14:25:03 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.gnd_co2: CO2 sensor read timeout
+2026-12-24 14:25:03 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.gnd_ll_co2: CO2 sensor read timeout
+2026-12-24 14:25:03 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor2_co2: CO2 sensor read timeout
+2026-12-24 14:25:03 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor4_co2: CO2 sensor read timeout
+2026-12-24 14:25:03 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor6_co2: CO2 sensor read timeout
+2026-12-24 14:25:03 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor8_co2: CO2 sensor read timeout
+2026-12-24 14:25:03 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor3_co2: CO2 sensor read timeout
+2026-12-24 14:25:03 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor5_co2: CO2 sensor read timeout
+2026-12-24 14:25:03 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor7_co2: CO2 sensor read timeout
+2026-12-24 14:25:03 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor9_co2: CO2 sensor read timeout
+2026-12-24 14:25:03 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor10_co2: CO2 sensor read timeout
+2026-12-24 14:25:03 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor11_co2: CO2 sensor read timeout
+2026-12-24 14:25:03 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor12_co2: CO2 sensor read timeout
+2026-12-24 14:25:03 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor13_co2: CO2 sensor read timeout
+2026-12-24 14:25:03 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor14_co2: CO2 sensor read timeout
+2026-12-24 14:25:03 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor15_co2: CO2 sensor read timeout
+2026-12-24 14:25:03 | ERROR | lightbridge.plc | - | Controller 192.168.20.52.1.1 unreachable on startup: All offline
+2026-12-24 14:25:03 | ERROR | lightbridge.plc | - | Controller 192.168.20.63.1.1 unreachable on startup: All offline
+2026-12-24 14:25:03 | ERROR | lightbridge.plc | - | Controller 192.168.20.66.1.1 unreachable on startup: All offline
+2026-12-24 14:25:03 | ERROR | lightbridge.plc | - | Controller 192.168.20.67.1.1 unreachable on startup: All offline
+2026-12-24 14:25:03 | ERROR | lightbridge.plc | - | Controller 192.168.20.51.1.1 unreachable on startup: All offline
+2026-12-24 14:25:03 | ERROR | lightbridge.database | - | Cloud database sync failed (pending rows preserved in SQLite): Simulated internet down
+2026-12-24 14:25:03 | INFO | lightbridge.database | - | Cloud database sync recovered.
+2026-12-24 14:25:03 | INFO | lightbridge.database | - | Cloud sync complete: 1 inserted, 1 deduplicated and cleared from SQLite.
+2026-12-24 14:25:03 | INFO | lightbridge.main | - | Saved 5 reading(s) to local SQLite.
+2026-12-24 14:25:03 | INFO | lightbridge.main | - | Saved 5 reading(s) to local SQLite.
+2026-12-24 14:25:03 | INFO | lightbridge.main | - | Saved 5 reading(s) to local SQLite.
+2026-12-24 14:25:03 | INFO | lightbridge.mqtt | - | MQTT connect initiated to CHANGE_ME:1883
+2026-12-24 14:25:03 | ERROR | lightbridge.mqtt | - | Invalid MQTT payload on 'octopus-fan-command': Expecting property name enclosed in double quotes: line 1 column 2 (char 1)
+2026-12-24 14:25:03 | INFO | lightbridge.mqtt | - | Received on-demand data request from MQTT client.
+2026-12-24 14:25:03 | ERROR | lightbridge.mqtt | - | MQTT publish skipped on 'lightbridgeAirQuality': broker not connected.
+2026-12-24 14:25:03 | ERROR | lightbridge.test | PLC1 | same error
+2026-12-24 14:25:03 | INFO | lightbridge.test | PLC1 | recovered (after 1 suppressed error(s))
+2026-12-24 14:25:03 | INFO | lightbridge.supervisor | - | Started worker PID=29896: C:\Program Files\Python314\python.exe -c import sys; sys.exit(1)
+2026-12-24 14:25:03 | ERROR | lightbridge.supervisor | - | Worker exited unexpectedly with code 1; restarting...
+2026-12-24 14:25:03 | INFO | lightbridge.supervisor | - | Started worker PID=15180: C:\Program Files\Python314\python.exe -c import sys; sys.exit(1)
+2026-12-24 14:25:03 | INFO | lightbridge.supervisor | - | Started worker PID=23924: C:\Program Files\Python314\python.exe -c import time; time.sleep(60)
+2026-12-24 14:25:04 | ERROR | lightbridge.supervisor | - | Worker heartbeat stale (age=Nones > 0.3s); killing frozen worker and restarting...
+2026-12-24 14:25:04 | INFO | lightbridge.supervisor | - | Started worker PID=30152: C:\Program Files\Python314\python.exe -c import time; time.sleep(60)
+2026-12-24 14:25:04 | INFO | lightbridge.database | - | Legacy local MySQL migration complete: 1 migrated, 1 skipped.
+2026-12-24 14:25:04 | INFO | lightbridge.web_service | - | Connecting to AWS for zone data (client=15, location=7, zone=11)...
+2026-12-24 14:25:04 | WARNING | lightbridge.web_service | - | No data available from the AWS server.
+2026-12-24 14:25:04 | INFO | lightbridge.plc | - | Controller 192.168.20.52.1.1 connection recovered.
+2026-12-24 14:25:04 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_temp: Sensor disconnected
+2026-12-24 14:25:04 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_rh: Sensor disconnected
+2026-12-24 14:25:04 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_co2: Sensor disconnected
+2026-12-24 14:25:04 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_pm25: Sensor disconnected
+2026-12-24 14:25:04 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_pm10: Sensor disconnected
+2026-12-24 14:25:04 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_tvoc: Sensor disconnected
+2026-12-24 14:25:04 | ERROR | lightbridge.plc | - | All sensor parameters failed for FLOOR GROUND CRISIL; skipping empty reading.
+2026-12-24 14:25:04 | INFO | lightbridge.database | - | Cloud sync complete: 60 inserted, 0 deduplicated and cleared from SQLite.
+2026-12-24 14:25:35 | INFO | lightbridge.gvl | - | Configuration loaded successfully
+2026-12-24 14:25:35 | ERROR | lightbridge.plc | - | Controller 192.168.20.52.1.1 unreachable on startup: PLC 1 offline
+2026-12-24 14:25:35 | INFO | lightbridge.plc | - | Controller 192.168.20.63.1.1 available=True
+2026-12-24 14:25:35 | INFO | lightbridge.plc | - | Controller 192.168.20.66.1.1 available=True
+2026-12-24 14:25:35 | INFO | lightbridge.plc | - | Controller 192.168.20.67.1.1 available=True
+2026-12-24 14:25:35 | INFO | lightbridge.plc | - | Controller 192.168.20.51.1.1 available=True
+2026-12-24 14:25:35 | ERROR | lightbridge.plc | - | Unable to connect to PLC 192.168.20.52.1.1: PLC 1 offline
+2026-12-24 14:25:35 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.gnd_co2: CO2 sensor read timeout
+2026-12-24 14:25:35 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.gnd_ll_co2: CO2 sensor read timeout
+2026-12-24 14:25:35 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor2_co2: CO2 sensor read timeout
+2026-12-24 14:25:35 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor4_co2: CO2 sensor read timeout
+2026-12-24 14:25:35 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor6_co2: CO2 sensor read timeout
+2026-12-24 14:25:35 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor8_co2: CO2 sensor read timeout
+2026-12-24 14:25:35 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor3_co2: CO2 sensor read timeout
+2026-12-24 14:25:35 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor5_co2: CO2 sensor read timeout
+2026-12-24 14:25:35 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor7_co2: CO2 sensor read timeout
+2026-12-24 14:25:35 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor9_co2: CO2 sensor read timeout
+2026-12-24 14:25:35 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor10_co2: CO2 sensor read timeout
+2026-12-24 14:25:35 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor11_co2: CO2 sensor read timeout
+2026-12-24 14:25:35 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor12_co2: CO2 sensor read timeout
+2026-12-24 14:25:35 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor13_co2: CO2 sensor read timeout
+2026-12-24 14:25:35 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor14_co2: CO2 sensor read timeout
+2026-12-24 14:25:35 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor15_co2: CO2 sensor read timeout
+2026-12-24 14:25:35 | ERROR | lightbridge.plc | - | Controller 192.168.20.52.1.1 unreachable on startup: All offline
+2026-12-24 14:25:35 | ERROR | lightbridge.plc | - | Controller 192.168.20.63.1.1 unreachable on startup: All offline
+2026-12-24 14:25:35 | ERROR | lightbridge.plc | - | Controller 192.168.20.66.1.1 unreachable on startup: All offline
+2026-12-24 14:25:35 | ERROR | lightbridge.plc | - | Controller 192.168.20.67.1.1 unreachable on startup: All offline
+2026-12-24 14:25:35 | ERROR | lightbridge.plc | - | Controller 192.168.20.51.1.1 unreachable on startup: All offline
+2026-12-24 14:25:35 | ERROR | lightbridge.database | - | Cloud database sync failed (pending rows preserved in SQLite): Simulated internet down
+2026-12-24 14:25:35 | INFO | lightbridge.database | - | Cloud database sync recovered.
+2026-12-24 14:25:35 | INFO | lightbridge.database | - | Cloud sync complete: 1 inserted, 1 deduplicated and cleared from SQLite.
+2026-12-24 14:25:36 | INFO | lightbridge.main | - | Saved 5 reading(s) to local SQLite.
+2026-12-24 14:25:36 | INFO | lightbridge.main | - | Saved 5 reading(s) to local SQLite.
+2026-12-24 14:25:36 | INFO | lightbridge.main | - | Saved 5 reading(s) to local SQLite.
+2026-12-24 14:25:36 | INFO | lightbridge.mqtt | - | MQTT connect initiated to CHANGE_ME:1883
+2026-12-24 14:25:36 | ERROR | lightbridge.plc | - | Failed to write GVL.output_fan: Failed to open port on AMS router.
+2026-12-24 14:25:36 | ERROR | lightbridge.test | PLC1 | same error
+2026-12-24 14:25:36 | INFO | lightbridge.test | PLC1 | recovered (after 1 suppressed error(s))
+2026-12-24 14:25:36 | INFO | lightbridge.supervisor | - | Started worker PID=27136: C:\Program Files\Python314\python.exe -c import sys; sys.exit(1)
+2026-12-24 14:25:36 | ERROR | lightbridge.supervisor | - | Worker exited unexpectedly with code 1; restarting...
+2026-12-24 14:25:36 | INFO | lightbridge.supervisor | - | Started worker PID=24464: C:\Program Files\Python314\python.exe -c import sys; sys.exit(1)
+2026-12-24 14:25:36 | INFO | lightbridge.supervisor | - | Started worker PID=22176: C:\Program Files\Python314\python.exe -c import time; time.sleep(60)
+2026-12-24 14:25:37 | ERROR | lightbridge.supervisor | - | Worker heartbeat stale (age=Nones > 0.3s); killing frozen worker and restarting...
+2026-12-24 14:25:37 | INFO | lightbridge.supervisor | - | Started worker PID=30248: C:\Program Files\Python314\python.exe -c import time; time.sleep(60)
+2026-12-24 14:25:37 | INFO | lightbridge.database | - | Legacy local MySQL migration complete: 1 migrated, 1 skipped.
+2026-12-24 14:25:37 | INFO | lightbridge.web_service | - | Connecting to AWS for zone data (client=15, location=7, zone=11)...
+2026-12-24 14:25:37 | WARNING | lightbridge.web_service | - | No data available from the AWS server.
+2026-12-24 14:25:37 | INFO | lightbridge.plc | - | Controller 192.168.20.52.1.1 connection recovered.
+2026-12-24 14:25:37 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_temp: Sensor disconnected
+2026-12-24 14:25:37 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_rh: Sensor disconnected
+2026-12-24 14:25:37 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_co2: Sensor disconnected
+2026-12-24 14:25:37 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_pm25: Sensor disconnected
+2026-12-24 14:25:37 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_pm10: Sensor disconnected
+2026-12-24 14:25:37 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_tvoc: Sensor disconnected
+2026-12-24 14:25:37 | ERROR | lightbridge.plc | - | All sensor parameters failed for FLOOR GROUND CRISIL; skipping empty reading.
+2026-12-24 14:25:37 | INFO | lightbridge.database | - | Cloud sync complete: 60 inserted, 0 deduplicated and cleared from SQLite.
+2026-12-24 14:25:46 | INFO | lightbridge.gvl | - | Configuration loaded successfully
+2026-12-24 14:25:46 | ERROR | lightbridge.plc | - | Controller 192.168.20.52.1.1 unreachable on startup: PLC 1 offline
+2026-12-24 14:25:46 | INFO | lightbridge.plc | - | Controller 192.168.20.63.1.1 available=True
+2026-12-24 14:25:46 | INFO | lightbridge.plc | - | Controller 192.168.20.66.1.1 available=True
+2026-12-24 14:25:46 | INFO | lightbridge.plc | - | Controller 192.168.20.67.1.1 available=True
+2026-12-24 14:25:46 | INFO | lightbridge.plc | - | Controller 192.168.20.51.1.1 available=True
+2026-12-24 14:25:46 | ERROR | lightbridge.plc | - | Unable to connect to PLC 192.168.20.52.1.1: PLC 1 offline
+2026-12-24 14:25:46 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.gnd_co2: CO2 sensor read timeout
+2026-12-24 14:25:46 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.gnd_ll_co2: CO2 sensor read timeout
+2026-12-24 14:25:46 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor2_co2: CO2 sensor read timeout
+2026-12-24 14:25:46 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor4_co2: CO2 sensor read timeout
+2026-12-24 14:25:46 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor6_co2: CO2 sensor read timeout
+2026-12-24 14:25:46 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor8_co2: CO2 sensor read timeout
+2026-12-24 14:25:46 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor3_co2: CO2 sensor read timeout
+2026-12-24 14:25:46 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor5_co2: CO2 sensor read timeout
+2026-12-24 14:25:46 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor7_co2: CO2 sensor read timeout
+2026-12-24 14:25:46 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor9_co2: CO2 sensor read timeout
+2026-12-24 14:25:46 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor10_co2: CO2 sensor read timeout
+2026-12-24 14:25:46 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor11_co2: CO2 sensor read timeout
+2026-12-24 14:25:46 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor12_co2: CO2 sensor read timeout
+2026-12-24 14:25:46 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor13_co2: CO2 sensor read timeout
+2026-12-24 14:25:46 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor14_co2: CO2 sensor read timeout
+2026-12-24 14:25:46 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor15_co2: CO2 sensor read timeout
+2026-12-24 14:25:46 | ERROR | lightbridge.plc | - | Controller 192.168.20.52.1.1 unreachable on startup: All offline
+2026-12-24 14:25:46 | ERROR | lightbridge.plc | - | Controller 192.168.20.63.1.1 unreachable on startup: All offline
+2026-12-24 14:25:46 | ERROR | lightbridge.plc | - | Controller 192.168.20.66.1.1 unreachable on startup: All offline
+2026-12-24 14:25:46 | ERROR | lightbridge.plc | - | Controller 192.168.20.67.1.1 unreachable on startup: All offline
+2026-12-24 14:25:46 | ERROR | lightbridge.plc | - | Controller 192.168.20.51.1.1 unreachable on startup: All offline
+2026-12-24 14:25:46 | ERROR | lightbridge.database | - | Cloud database sync failed (pending rows preserved in SQLite): Simulated internet down
+2026-12-24 14:25:46 | INFO | lightbridge.database | - | Cloud database sync recovered.
+2026-12-24 14:25:46 | INFO | lightbridge.database | - | Cloud sync complete: 1 inserted, 1 deduplicated and cleared from SQLite.
+2026-12-24 14:25:46 | INFO | lightbridge.main | - | Saved 5 reading(s) to local SQLite.
+2026-12-24 14:25:46 | INFO | lightbridge.main | - | Saved 5 reading(s) to local SQLite.
+2026-12-24 14:25:46 | INFO | lightbridge.main | - | Saved 5 reading(s) to local SQLite.
+2026-12-24 14:25:46 | INFO | lightbridge.mqtt | - | MQTT connect initiated to CHANGE_ME:1883
+2026-12-24 14:25:46 | ERROR | lightbridge.mqtt | - | Invalid MQTT payload on 'octopus-fan-command': Expecting property name enclosed in double quotes: line 1 column 2 (char 1)
+2026-12-24 14:25:47 | INFO | lightbridge.mqtt | - | Received on-demand data request from MQTT client.
+2026-12-24 14:25:47 | ERROR | lightbridge.mqtt | - | MQTT publish skipped on 'lightbridgeAirQuality': broker not connected.
+2026-12-24 14:25:47 | ERROR | lightbridge.test | PLC1 | same error
+2026-12-24 14:25:47 | INFO | lightbridge.test | PLC1 | recovered (after 1 suppressed error(s))
+2026-12-24 14:25:47 | INFO | lightbridge.supervisor | - | Started worker PID=25484: C:\Program Files\Python314\python.exe -c import sys; sys.exit(1)
+2026-12-24 14:25:47 | ERROR | lightbridge.supervisor | - | Worker exited unexpectedly with code 1; restarting...
+2026-12-24 14:25:47 | INFO | lightbridge.supervisor | - | Started worker PID=12904: C:\Program Files\Python314\python.exe -c import sys; sys.exit(1)
+2026-12-24 14:25:47 | INFO | lightbridge.supervisor | - | Started worker PID=22268: C:\Program Files\Python314\python.exe -c import time; time.sleep(60)
+2026-12-24 14:25:47 | ERROR | lightbridge.supervisor | - | Worker heartbeat stale (age=Nones > 0.3s); killing frozen worker and restarting...
+2026-12-24 14:25:47 | INFO | lightbridge.supervisor | - | Started worker PID=12896: C:\Program Files\Python314\python.exe -c import time; time.sleep(60)
+2026-12-24 14:25:47 | INFO | lightbridge.database | - | Legacy local MySQL migration complete: 1 migrated, 1 skipped.
+2026-12-24 14:25:47 | INFO | lightbridge.web_service | - | Connecting to AWS for zone data (client=15, location=7, zone=11)...
+2026-12-24 14:25:47 | WARNING | lightbridge.web_service | - | No data available from the AWS server.
+2026-12-24 14:25:47 | INFO | lightbridge.plc | - | Controller 192.168.20.52.1.1 connection recovered.
+2026-12-24 14:25:47 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_temp: Sensor disconnected
+2026-12-24 14:25:47 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_rh: Sensor disconnected
+2026-12-24 14:25:47 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_co2: Sensor disconnected
+2026-12-24 14:25:47 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_pm25: Sensor disconnected
+2026-12-24 14:25:47 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_pm10: Sensor disconnected
+2026-12-24 14:25:47 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_tvoc: Sensor disconnected
+2026-12-24 14:25:47 | ERROR | lightbridge.plc | - | All sensor parameters failed for FLOOR GROUND CRISIL; skipping empty reading.
+2026-12-24 14:25:48 | INFO | lightbridge.database | - | Cloud sync complete: 60 inserted, 0 deduplicated and cleared from SQLite.
+2026-12-24 14:26:18 | INFO | lightbridge.gvl | - | Configuration loaded successfully
+2026-12-24 14:26:18 | ERROR | lightbridge.plc | - | Controller 192.168.20.52.1.1 unreachable on startup: PLC 1 offline
+2026-12-24 14:26:18 | INFO | lightbridge.plc | - | Controller 192.168.20.63.1.1 available=True
+2026-12-24 14:26:18 | INFO | lightbridge.plc | - | Controller 192.168.20.66.1.1 available=True
+2026-12-24 14:26:18 | INFO | lightbridge.plc | - | Controller 192.168.20.67.1.1 available=True
+2026-12-24 14:26:18 | INFO | lightbridge.plc | - | Controller 192.168.20.51.1.1 available=True
+2026-12-24 14:26:18 | ERROR | lightbridge.plc | - | Unable to connect to PLC 192.168.20.52.1.1: PLC 1 offline
+2026-12-24 14:26:18 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.gnd_co2: CO2 sensor read timeout
+2026-12-24 14:26:18 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.gnd_ll_co2: CO2 sensor read timeout
+2026-12-24 14:26:18 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor2_co2: CO2 sensor read timeout
+2026-12-24 14:26:18 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor4_co2: CO2 sensor read timeout
+2026-12-24 14:26:18 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor6_co2: CO2 sensor read timeout
+2026-12-24 14:26:18 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor8_co2: CO2 sensor read timeout
+2026-12-24 14:26:18 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor3_co2: CO2 sensor read timeout
+2026-12-24 14:26:18 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor5_co2: CO2 sensor read timeout
+2026-12-24 14:26:18 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor7_co2: CO2 sensor read timeout
+2026-12-24 14:26:18 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor9_co2: CO2 sensor read timeout
+2026-12-24 14:26:18 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor10_co2: CO2 sensor read timeout
+2026-12-24 14:26:18 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor11_co2: CO2 sensor read timeout
+2026-12-24 14:26:18 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor12_co2: CO2 sensor read timeout
+2026-12-24 14:26:18 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor13_co2: CO2 sensor read timeout
+2026-12-24 14:26:18 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor14_co2: CO2 sensor read timeout
+2026-12-24 14:26:18 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor15_co2: CO2 sensor read timeout
+2026-12-24 14:26:18 | ERROR | lightbridge.plc | - | Controller 192.168.20.52.1.1 unreachable on startup: All offline
+2026-12-24 14:26:18 | ERROR | lightbridge.plc | - | Controller 192.168.20.63.1.1 unreachable on startup: All offline
+2026-12-24 14:26:18 | ERROR | lightbridge.plc | - | Controller 192.168.20.66.1.1 unreachable on startup: All offline
+2026-12-24 14:26:18 | ERROR | lightbridge.plc | - | Controller 192.168.20.51.1.1 unreachable on startup: All offline
+2026-12-24 14:26:18 | ERROR | lightbridge.plc | - | Controller 192.168.20.67.1.1 unreachable on startup: All offline
+2026-12-24 14:26:18 | ERROR | lightbridge.database | - | Cloud database sync failed (pending rows preserved in SQLite): Simulated internet down
+2026-12-24 14:26:18 | INFO | lightbridge.database | - | Cloud database sync recovered.
+2026-12-24 14:26:18 | INFO | lightbridge.database | - | Cloud sync complete: 1 inserted, 1 deduplicated and cleared from SQLite.
+2026-12-24 14:26:18 | INFO | lightbridge.main | - | Saved 5 reading(s) to local SQLite.
+2026-12-24 14:26:18 | INFO | lightbridge.main | - | Saved 5 reading(s) to local SQLite.
+2026-12-24 14:26:18 | INFO | lightbridge.main | - | Saved 5 reading(s) to local SQLite.
+2026-12-24 14:26:18 | INFO | lightbridge.mqtt | - | MQTT connect initiated to CHANGE_ME:1883
+2026-12-24 14:26:18 | ERROR | lightbridge.mqtt | - | Invalid MQTT payload on 'octopus-fan-command': Expecting property name enclosed in double quotes: line 1 column 2 (char 1)
+2026-12-24 14:26:19 | INFO | lightbridge.mqtt | - | Received on-demand data request from MQTT client.
+2026-12-24 14:26:19 | ERROR | lightbridge.mqtt | - | MQTT publish skipped on 'lightbridgeAirQuality': broker not connected.
+2026-12-24 14:26:19 | ERROR | lightbridge.test | PLC1 | same error
+2026-12-24 14:26:19 | INFO | lightbridge.test | PLC1 | recovered (after 1 suppressed error(s))
+2026-12-24 14:26:19 | INFO | lightbridge.supervisor | - | Started worker PID=32100: C:\Program Files\Python314\python.exe -c import sys; sys.exit(1)
+2026-12-24 14:26:19 | ERROR | lightbridge.supervisor | - | Worker exited unexpectedly with code 1; restarting...
+2026-12-24 14:26:19 | INFO | lightbridge.supervisor | - | Started worker PID=13352: C:\Program Files\Python314\python.exe -c import sys; sys.exit(1)
+2026-12-24 14:26:19 | INFO | lightbridge.supervisor | - | Started worker PID=18340: C:\Program Files\Python314\python.exe -c import time; time.sleep(60)
+2026-12-24 14:26:19 | ERROR | lightbridge.supervisor | - | Worker heartbeat stale (age=Nones > 0.3s); killing frozen worker and restarting...
+2026-12-24 14:26:19 | INFO | lightbridge.supervisor | - | Started worker PID=27840: C:\Program Files\Python314\python.exe -c import time; time.sleep(60)
+2026-12-24 14:26:19 | INFO | lightbridge.database | - | Legacy local MySQL migration complete: 1 migrated, 1 skipped.
+2026-12-24 14:26:19 | INFO | lightbridge.web_service | - | Connecting to AWS for zone data (client=15, location=7, zone=11)...
+2026-12-24 14:26:19 | WARNING | lightbridge.web_service | - | No data available from the AWS server.
+2026-12-24 14:26:19 | INFO | lightbridge.plc | - | Controller 192.168.20.52.1.1 connection recovered.
+2026-12-24 14:26:19 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_temp: Sensor disconnected
+2026-12-24 14:26:19 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_rh: Sensor disconnected
+2026-12-24 14:26:19 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_co2: Sensor disconnected
+2026-12-24 14:26:19 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_pm25: Sensor disconnected
+2026-12-24 14:26:19 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_pm10: Sensor disconnected
+2026-12-24 14:26:19 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_tvoc: Sensor disconnected
+2026-12-24 14:26:19 | ERROR | lightbridge.plc | - | All sensor parameters failed for FLOOR GROUND CRISIL; skipping empty reading.
+2026-12-24 14:26:20 | INFO | lightbridge.database | - | Cloud sync complete: 60 inserted, 0 deduplicated and cleared from SQLite.
+2026-12-24 14:26:37 | INFO | lightbridge.gvl | - | Configuration loaded successfully
+2026-12-24 14:26:37 | ERROR | lightbridge.plc | - | Controller 192.168.20.52.1.1 unreachable on startup: PLC 1 offline
+2026-12-24 14:26:37 | INFO | lightbridge.plc | - | Controller 192.168.20.63.1.1 available=True
+2026-12-24 14:26:37 | INFO | lightbridge.plc | - | Controller 192.168.20.67.1.1 available=True
+2026-12-24 14:26:37 | INFO | lightbridge.plc | - | Controller 192.168.20.66.1.1 available=True
+2026-12-24 14:26:37 | INFO | lightbridge.plc | - | Controller 192.168.20.51.1.1 available=True
+2026-12-24 14:26:37 | ERROR | lightbridge.plc | - | Unable to connect to PLC 192.168.20.52.1.1: PLC 1 offline
+2026-12-24 14:26:37 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.gnd_co2: CO2 sensor read timeout
+2026-12-24 14:26:37 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.gnd_ll_co2: CO2 sensor read timeout
+2026-12-24 14:26:37 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor2_co2: CO2 sensor read timeout
+2026-12-24 14:26:37 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor4_co2: CO2 sensor read timeout
+2026-12-24 14:26:37 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor6_co2: CO2 sensor read timeout
+2026-12-24 14:26:37 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor8_co2: CO2 sensor read timeout
+2026-12-24 14:26:37 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor3_co2: CO2 sensor read timeout
+2026-12-24 14:26:37 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor5_co2: CO2 sensor read timeout
+2026-12-24 14:26:37 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor7_co2: CO2 sensor read timeout
+2026-12-24 14:26:37 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor9_co2: CO2 sensor read timeout
+2026-12-24 14:26:37 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor10_co2: CO2 sensor read timeout
+2026-12-24 14:26:37 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor11_co2: CO2 sensor read timeout
+2026-12-24 14:26:37 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor12_co2: CO2 sensor read timeout
+2026-12-24 14:26:37 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor13_co2: CO2 sensor read timeout
+2026-12-24 14:26:37 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor14_co2: CO2 sensor read timeout
+2026-12-24 14:26:37 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor15_co2: CO2 sensor read timeout
+2026-12-24 14:26:37 | ERROR | lightbridge.plc | - | Controller 192.168.20.52.1.1 unreachable on startup: All offline
+2026-12-24 14:26:37 | ERROR | lightbridge.plc | - | Controller 192.168.20.63.1.1 unreachable on startup: All offline
+2026-12-24 14:26:37 | ERROR | lightbridge.plc | - | Controller 192.168.20.67.1.1 unreachable on startup: All offline
+2026-12-24 14:26:37 | ERROR | lightbridge.plc | - | Controller 192.168.20.66.1.1 unreachable on startup: All offline
+2026-12-24 14:26:37 | ERROR | lightbridge.plc | - | Controller 192.168.20.51.1.1 unreachable on startup: All offline
+2026-12-24 14:26:37 | ERROR | lightbridge.database | - | Cloud database sync failed (pending rows preserved in SQLite): Simulated internet down
+2026-12-24 14:26:37 | INFO | lightbridge.database | - | Cloud database sync recovered.
+2026-12-24 14:26:37 | INFO | lightbridge.database | - | Cloud sync complete: 1 inserted, 1 deduplicated and cleared from SQLite.
+2026-12-24 14:26:38 | INFO | lightbridge.main | - | Saved 5 reading(s) to local SQLite.
+2026-12-24 14:26:38 | INFO | lightbridge.main | - | Saved 5 reading(s) to local SQLite.
+2026-12-24 14:26:38 | INFO | lightbridge.main | - | Saved 5 reading(s) to local SQLite.
+2026-12-24 14:26:38 | INFO | lightbridge.mqtt | - | MQTT connect initiated to CHANGE_ME:1883
+2026-12-24 14:26:38 | ERROR | lightbridge.mqtt | - | Invalid MQTT payload on 'octopus-fan-command': Expecting property name enclosed in double quotes: line 1 column 2 (char 1)
+2026-12-24 14:26:38 | INFO | lightbridge.mqtt | - | Received on-demand data request from MQTT client.
+2026-12-24 14:26:38 | ERROR | lightbridge.mqtt | - | MQTT publish skipped on 'lightbridgeAirQuality': broker not connected.
+2026-12-24 14:26:38 | ERROR | lightbridge.test | PLC1 | same error
+2026-12-24 14:26:38 | INFO | lightbridge.test | PLC1 | recovered (after 1 suppressed error(s))
+2026-12-24 14:26:38 | INFO | lightbridge.supervisor | - | Started worker PID=16240: C:\Program Files\Python314\python.exe -c import sys; sys.exit(1)
+2026-12-24 14:26:38 | ERROR | lightbridge.supervisor | - | Worker exited unexpectedly with code 1; restarting in 0.1s (rapid_restarts=1)...
+2026-12-24 14:26:38 | INFO | lightbridge.supervisor | - | Started worker PID=2740: C:\Program Files\Python314\python.exe -c import sys; sys.exit(1)
+2026-12-24 14:26:38 | INFO | lightbridge.supervisor | - | Started worker PID=22552: C:\Program Files\Python314\python.exe -c import time; time.sleep(60)
+2026-12-24 14:26:39 | ERROR | lightbridge.supervisor | - | Worker heartbeat stale (age=Nones > 0.3s); killing frozen worker and restarting in 0.1s...
+2026-12-24 14:26:39 | INFO | lightbridge.supervisor | - | Started worker PID=16116: C:\Program Files\Python314\python.exe -c import time; time.sleep(60)
+2026-12-24 14:26:39 | INFO | lightbridge.database | - | Legacy local MySQL migration complete: 1 migrated, 1 skipped.
+2026-12-24 14:26:39 | INFO | lightbridge.web_service | - | Connecting to AWS for zone data (client=15, location=7, zone=11)...
+2026-12-24 14:26:39 | WARNING | lightbridge.web_service | - | No data available from the AWS server.
+2026-12-24 14:26:39 | INFO | lightbridge.plc | - | Controller 192.168.20.52.1.1 connection recovered.
+2026-12-24 14:26:39 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_temp: Sensor disconnected
+2026-12-24 14:26:39 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_rh: Sensor disconnected
+2026-12-24 14:26:39 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_co2: Sensor disconnected
+2026-12-24 14:26:39 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_pm25: Sensor disconnected
+2026-12-24 14:26:39 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_pm10: Sensor disconnected
+2026-12-24 14:26:39 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_tvoc: Sensor disconnected
+2026-12-24 14:26:39 | ERROR | lightbridge.plc | - | All sensor parameters failed for FLOOR GROUND CRISIL; skipping empty reading.
+2026-12-24 14:26:39 | INFO | lightbridge.database | - | Cloud sync complete: 60 inserted, 0 deduplicated and cleared from SQLite.
+2026-12-24 14:26:45 | INFO | lightbridge.gvl | - | Configuration loaded successfully
+2026-12-24 14:26:58 | INFO | lightbridge.gvl | - | Configuration loaded successfully
+2026-12-24 14:27:04 | INFO | lightbridge.gvl | - | Configuration loaded successfully
+2026-12-24 14:27:06 | INFO | lightbridge.gvl | - | Configuration loaded successfully
+2026-12-24 14:27:06 | ERROR | lightbridge.plc | - | Controller 192.168.20.52.1.1 unreachable on startup: PLC 1 offline
+2026-12-24 14:27:06 | INFO | lightbridge.plc | - | Controller 192.168.20.63.1.1 available=True
+2026-12-24 14:27:06 | INFO | lightbridge.plc | - | Controller 192.168.20.51.1.1 available=True
+2026-12-24 14:27:06 | INFO | lightbridge.plc | - | Controller 192.168.20.67.1.1 available=True
+2026-12-24 14:27:06 | INFO | lightbridge.plc | - | Controller 192.168.20.66.1.1 available=True
+2026-12-24 14:27:06 | ERROR | lightbridge.plc | - | Unable to connect to PLC 192.168.20.52.1.1: PLC 1 offline
+2026-12-24 14:27:06 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.gnd_co2: CO2 sensor read timeout
+2026-12-24 14:27:06 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.gnd_ll_co2: CO2 sensor read timeout
+2026-12-24 14:27:06 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor2_co2: CO2 sensor read timeout
+2026-12-24 14:27:06 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor4_co2: CO2 sensor read timeout
+2026-12-24 14:27:06 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor6_co2: CO2 sensor read timeout
+2026-12-24 14:27:06 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor8_co2: CO2 sensor read timeout
+2026-12-24 14:27:06 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor3_co2: CO2 sensor read timeout
+2026-12-24 14:27:06 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor5_co2: CO2 sensor read timeout
+2026-12-24 14:27:06 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor7_co2: CO2 sensor read timeout
+2026-12-24 14:27:06 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor9_co2: CO2 sensor read timeout
+2026-12-24 14:27:06 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor10_co2: CO2 sensor read timeout
+2026-12-24 14:27:06 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor11_co2: CO2 sensor read timeout
+2026-12-24 14:27:06 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor12_co2: CO2 sensor read timeout
+2026-12-24 14:27:06 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor13_co2: CO2 sensor read timeout
+2026-12-24 14:27:06 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor14_co2: CO2 sensor read timeout
+2026-12-24 14:27:06 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor15_co2: CO2 sensor read timeout
+2026-12-24 14:27:06 | ERROR | lightbridge.plc | - | Controller 192.168.20.52.1.1 unreachable on startup: All offline
+2026-12-24 14:27:06 | ERROR | lightbridge.plc | - | Controller 192.168.20.63.1.1 unreachable on startup: All offline
+2026-12-24 14:27:06 | ERROR | lightbridge.plc | - | Controller 192.168.20.67.1.1 unreachable on startup: All offline
+2026-12-24 14:27:06 | ERROR | lightbridge.plc | - | Controller 192.168.20.66.1.1 unreachable on startup: All offline
+2026-12-24 14:27:06 | ERROR | lightbridge.plc | - | Controller 192.168.20.51.1.1 unreachable on startup: All offline
+2026-12-24 14:27:06 | ERROR | lightbridge.database | - | Cloud database sync failed (pending rows preserved in SQLite): Simulated internet down
+2026-12-24 14:27:06 | INFO | lightbridge.database | - | Cloud database sync recovered.
+2026-12-24 14:27:06 | INFO | lightbridge.database | - | Cloud sync complete: 1 inserted, 1 deduplicated and cleared from SQLite.
+2026-12-24 14:27:06 | INFO | lightbridge.main | - | Saved 5 reading(s) to local SQLite.
+2026-12-24 14:27:06 | INFO | lightbridge.main | - | Saved 5 reading(s) to local SQLite.
+2026-12-24 14:27:06 | INFO | lightbridge.main | - | Saved 5 reading(s) to local SQLite.
+2026-12-24 14:27:06 | INFO | lightbridge.mqtt | - | MQTT connect initiated to CHANGE_ME:1883
+2026-12-24 14:27:06 | ERROR | lightbridge.mqtt | - | Invalid MQTT payload on 'octopus-fan-command': Expecting property name enclosed in double quotes: line 1 column 2 (char 1)
+2026-12-24 14:27:06 | INFO | lightbridge.mqtt | - | Received on-demand data request from MQTT client.
+2026-12-24 14:27:06 | ERROR | lightbridge.mqtt | - | MQTT publish skipped on 'lightbridgeAirQuality': broker not connected.
+2026-12-24 14:27:06 | ERROR | lightbridge.test | PLC1 | same error
+2026-12-24 14:27:06 | INFO | lightbridge.test | PLC1 | recovered (after 1 suppressed error(s))
+2026-12-24 14:27:06 | INFO | lightbridge.supervisor | - | Started worker PID=22964: C:\Program Files\Python314\python.exe -c import sys; sys.exit(1)
+2026-12-24 14:27:07 | ERROR | lightbridge.supervisor | - | Worker exited unexpectedly with code 1; restarting in 0.1s (rapid_restarts=1)...
+2026-12-24 14:27:07 | INFO | lightbridge.supervisor | - | Started worker PID=17136: C:\Program Files\Python314\python.exe -c import sys; sys.exit(1)
+2026-12-24 14:27:07 | INFO | lightbridge.supervisor | - | Started worker PID=21948: C:\Program Files\Python314\python.exe -c import time; time.sleep(60)
+2026-12-24 14:27:07 | ERROR | lightbridge.supervisor | - | Worker heartbeat stale (age=Nones > 0.3s); killing frozen worker and restarting in 0.1s...
+2026-12-24 14:27:07 | INFO | lightbridge.supervisor | - | Started worker PID=25248: C:\Program Files\Python314\python.exe -c import time; time.sleep(60)
+2026-12-24 14:27:07 | INFO | lightbridge.database | - | Legacy local MySQL migration complete: 1 migrated, 1 skipped.
+2026-12-24 14:27:07 | INFO | lightbridge.web_service | - | Connecting to AWS for zone data (client=15, location=7, zone=11)...
+2026-12-24 14:27:07 | WARNING | lightbridge.web_service | - | No data available from the AWS server.
+2026-12-24 14:27:07 | INFO | lightbridge.plc | - | Controller 192.168.20.52.1.1 connection recovered.
+2026-12-24 14:27:07 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_temp: Sensor disconnected
+2026-12-24 14:27:07 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_rh: Sensor disconnected
+2026-12-24 14:27:07 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_co2: Sensor disconnected
+2026-12-24 14:27:07 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_pm25: Sensor disconnected
+2026-12-24 14:27:07 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_pm10: Sensor disconnected
+2026-12-24 14:27:07 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_tvoc: Sensor disconnected
+2026-12-24 14:27:07 | ERROR | lightbridge.plc | - | All sensor parameters failed for FLOOR GROUND CRISIL; skipping empty reading.
+2026-12-24 14:27:08 | INFO | lightbridge.database | - | Cloud sync complete: 60 inserted, 0 deduplicated and cleared from SQLite.
+2026-12-24 14:27:32 | INFO | lightbridge.gvl | - | Configuration loaded successfully
+2026-12-24 14:27:32 | ERROR | lightbridge.plc | - | Controller 192.168.20.52.1.1 unreachable on startup: PLC 1 offline
+2026-12-24 14:27:32 | INFO | lightbridge.plc | - | Controller 192.168.20.63.1.1 available=True
+2026-12-24 14:27:32 | INFO | lightbridge.plc | - | Controller 192.168.20.66.1.1 available=True
+2026-12-24 14:27:32 | INFO | lightbridge.plc | - | Controller 192.168.20.51.1.1 available=True
+2026-12-24 14:27:32 | INFO | lightbridge.plc | - | Controller 192.168.20.67.1.1 available=True
+2026-12-24 14:27:32 | ERROR | lightbridge.plc | - | Unable to connect to PLC 192.168.20.52.1.1: PLC 1 offline
+2026-12-24 14:27:32 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.gnd_co2: CO2 sensor read timeout
+2026-12-24 14:27:32 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.gnd_ll_co2: CO2 sensor read timeout
+2026-12-24 14:27:32 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor2_co2: CO2 sensor read timeout
+2026-12-24 14:27:32 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor4_co2: CO2 sensor read timeout
+2026-12-24 14:27:32 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor6_co2: CO2 sensor read timeout
+2026-12-24 14:27:32 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor8_co2: CO2 sensor read timeout
+2026-12-24 14:27:32 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor3_co2: CO2 sensor read timeout
+2026-12-24 14:27:32 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor5_co2: CO2 sensor read timeout
+2026-12-24 14:27:32 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor7_co2: CO2 sensor read timeout
+2026-12-24 14:27:32 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor9_co2: CO2 sensor read timeout
+2026-12-24 14:27:32 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor10_co2: CO2 sensor read timeout
+2026-12-24 14:27:32 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor11_co2: CO2 sensor read timeout
+2026-12-24 14:27:32 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor12_co2: CO2 sensor read timeout
+2026-12-24 14:27:32 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor13_co2: CO2 sensor read timeout
+2026-12-24 14:27:32 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor14_co2: CO2 sensor read timeout
+2026-12-24 14:27:32 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor15_co2: CO2 sensor read timeout
+2026-12-24 14:27:32 | ERROR | lightbridge.plc | - | Controller 192.168.20.52.1.1 unreachable on startup: All offline
+2026-12-24 14:27:32 | ERROR | lightbridge.plc | - | Controller 192.168.20.63.1.1 unreachable on startup: All offline
+2026-12-24 14:27:32 | ERROR | lightbridge.plc | - | Controller 192.168.20.66.1.1 unreachable on startup: All offline
+2026-12-24 14:27:32 | ERROR | lightbridge.plc | - | Controller 192.168.20.51.1.1 unreachable on startup: All offline
+2026-12-24 14:27:32 | ERROR | lightbridge.plc | - | Controller 192.168.20.67.1.1 unreachable on startup: All offline
+2026-12-24 14:27:32 | ERROR | lightbridge.database | - | Cloud database sync failed (pending rows preserved in SQLite): Simulated internet down
+2026-12-24 14:27:32 | INFO | lightbridge.database | - | Cloud database sync recovered.
+2026-12-24 14:27:32 | INFO | lightbridge.database | - | Cloud sync complete: 1 inserted, 1 deduplicated and cleared from SQLite.
+2026-12-24 14:27:32 | INFO | lightbridge.main | - | Saved 5 reading(s) to local SQLite.
+2026-12-24 14:27:32 | INFO | lightbridge.main | - | Saved 5 reading(s) to local SQLite.
+2026-12-24 14:27:32 | INFO | lightbridge.main | - | Saved 5 reading(s) to local SQLite.
+2026-12-24 14:27:32 | INFO | lightbridge.mqtt | - | MQTT connect initiated to CHANGE_ME:1883
+2026-12-24 14:27:32 | ERROR | lightbridge.mqtt | - | Invalid MQTT payload on 'octopus-fan-command': Expecting property name enclosed in double quotes: line 1 column 2 (char 1)
+2026-12-24 14:27:33 | INFO | lightbridge.mqtt | - | Received on-demand data request from MQTT client.
+2026-12-24 14:27:33 | ERROR | lightbridge.mqtt | - | MQTT publish skipped on 'lightbridgeAirQuality': broker not connected.
+2026-12-24 14:27:33 | ERROR | lightbridge.test | PLC1 | same error
+2026-12-24 14:27:33 | INFO | lightbridge.test | PLC1 | recovered (after 1 suppressed error(s))
+2026-12-24 14:27:33 | INFO | lightbridge.supervisor | - | Started worker PID=15780: C:\Program Files\Python314\python.exe -c import sys; sys.exit(1)
+2026-12-24 14:27:33 | ERROR | lightbridge.supervisor | - | Worker exited unexpectedly with code 1; restarting in 0.1s (rapid_restarts=1)...
+2026-12-24 14:27:33 | INFO | lightbridge.supervisor | - | Started worker PID=17736: C:\Program Files\Python314\python.exe -c import sys; sys.exit(1)
+2026-12-24 14:27:33 | INFO | lightbridge.supervisor | - | Started worker PID=29724: C:\Program Files\Python314\python.exe -c import time; time.sleep(60)
+2026-12-24 14:27:33 | ERROR | lightbridge.supervisor | - | Worker heartbeat stale (age=Nones > 0.3s); killing frozen worker and restarting in 0.1s...
+2026-12-24 14:27:34 | INFO | lightbridge.supervisor | - | Started worker PID=10340: C:\Program Files\Python314\python.exe -c import time; time.sleep(60)
+2026-12-24 14:27:34 | INFO | lightbridge.database | - | Legacy local MySQL migration complete: 1 migrated, 1 skipped.
+2026-12-24 14:27:34 | INFO | lightbridge.web_service | - | Connecting to AWS for zone data (client=15, location=7, zone=11)...
+2026-12-24 14:27:34 | WARNING | lightbridge.web_service | - | No data available from the AWS server.
+2026-12-24 14:27:34 | INFO | lightbridge.plc | - | Controller 192.168.20.52.1.1 connection recovered.
+2026-12-24 14:27:34 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_temp: Sensor disconnected
+2026-12-24 14:27:34 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_rh: Sensor disconnected
+2026-12-24 14:27:34 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_co2: Sensor disconnected
+2026-12-24 14:27:34 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_pm25: Sensor disconnected
+2026-12-24 14:27:34 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_pm10: Sensor disconnected
+2026-12-24 14:27:34 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_tvoc: Sensor disconnected
+2026-12-24 14:27:34 | ERROR | lightbridge.plc | - | All sensor parameters failed for FLOOR GROUND CRISIL; skipping empty reading.
+2026-12-24 14:27:34 | INFO | lightbridge.database | - | Cloud sync complete: 60 inserted, 0 deduplicated and cleared from SQLite.
+2026-12-24 14:27:34 | WARNING | lightbridge.database | - | SQLite unsynced backlog is growing (1250 pending row(s)); keeping all unsynced rows until cloud sync succeeds.
+2026-12-24 14:27:34 | ERROR | lightbridge.database | - | Cloud database sync failed (pending rows preserved in SQLite): Simulated commit failure
+2026-12-24 14:27:34 | WARNING | lightbridge.database | - | SQLite unsynced backlog is growing (1250 pending row(s)); keeping all unsynced rows until cloud sync succeeds.
+2026-12-24 14:27:34 | ERROR | lightbridge.database | - | Cloud database sync failed (pending rows preserved in SQLite): Simulated crash before SQLite delete
+2026-12-24 14:27:34 | INFO | lightbridge.database | - | Cloud database sync recovered.
+2026-12-24 14:27:34 | INFO | lightbridge.database | - | Cloud sync complete: 750 inserted, 500 deduplicated and cleared from SQLite.
+2026-12-24 14:27:34 | ERROR | lightbridge.database | - | Found 1 legacy synced=1 SQLite row(s) not confirmed in MySQL; keeping them.
+2026-12-24 14:27:34 | INFO | lightbridge.database | - | Cleaned up 1 confirmed legacy synced=1 SQLite row(s).
+2026-12-24 14:27:34 | ERROR | lightbridge.database | - | Skipping reading with missing or empty 'aq_name'.
+2026-12-24 14:27:34 | ERROR | lightbridge.database | - | Unparseable timestamp 'not-a-timestamp'; using current IST time instead.
+2026-12-24 14:27:34 | ERROR | lightbridge.plc | - | Invalid/error sum-read value for GVL_AQI.cr_gnd_co2 (RuntimeError('ADS symbol error')); trying individual read.
+2026-12-24 14:27:34 | ERROR | lightbridge.plc | - | ADS sum-read failed for 192.168.20.52.1.1, falling back to individual reads: Sum read unsupported
+2026-12-24 14:27:34 | ERROR | lightbridge.plc | - | Invalid sensor value for GVL_AQI.cr_gnd_tvoc: 'ERR_STRING'
+2026-12-24 14:27:34 | WARNING | lightbridge.mqtt | - | Dropping stale MQTT command on 'quantumPeripheralLightsCommand' (age=100.0s > 30.0s).
+2026-12-24 14:27:35 | INFO | lightbridge.mqtt | - | Received on-demand data request from MQTT client.
+2026-12-24 14:38:25 | INFO | lightbridge.gvl | - | Configuration loaded successfully
+2026-12-24 14:38:25 | ERROR | lightbridge.plc | - | Controller 192.168.20.52.1.1 unreachable on startup: PLC 1 offline
+2026-12-24 14:38:25 | INFO | lightbridge.plc | - | Controller 192.168.20.63.1.1 available=True
+2026-12-24 14:38:25 | INFO | lightbridge.plc | - | Controller 192.168.20.66.1.1 available=True
+2026-12-24 14:38:25 | INFO | lightbridge.plc | - | Controller 192.168.20.51.1.1 available=True
+2026-12-24 14:38:25 | INFO | lightbridge.plc | - | Controller 192.168.20.67.1.1 available=True
+2026-12-24 14:38:25 | ERROR | lightbridge.plc | - | Unable to connect to PLC 192.168.20.52.1.1: PLC 1 offline
+2026-12-24 14:38:25 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.gnd_co2: CO2 sensor read timeout
+2026-12-24 14:38:25 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.gnd_ll_co2: CO2 sensor read timeout
+2026-12-24 14:38:25 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor2_co2: CO2 sensor read timeout
+2026-12-24 14:38:25 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor4_co2: CO2 sensor read timeout
+2026-12-24 14:38:25 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor6_co2: CO2 sensor read timeout
+2026-12-24 14:38:25 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor8_co2: CO2 sensor read timeout
+2026-12-24 14:38:25 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor3_co2: CO2 sensor read timeout
+2026-12-24 14:38:25 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor5_co2: CO2 sensor read timeout
+2026-12-24 14:38:25 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor7_co2: CO2 sensor read timeout
+2026-12-24 14:38:25 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor9_co2: CO2 sensor read timeout
+2026-12-24 14:38:25 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor10_co2: CO2 sensor read timeout
+2026-12-24 14:38:25 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor11_co2: CO2 sensor read timeout
+2026-12-24 14:38:25 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor12_co2: CO2 sensor read timeout
+2026-12-24 14:38:25 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor13_co2: CO2 sensor read timeout
+2026-12-24 14:38:25 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor14_co2: CO2 sensor read timeout
+2026-12-24 14:38:25 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor15_co2: CO2 sensor read timeout
+2026-12-24 14:38:25 | ERROR | lightbridge.plc | - | Controller 192.168.20.52.1.1 unreachable on startup: All offline
+2026-12-24 14:38:25 | ERROR | lightbridge.plc | - | Controller 192.168.20.63.1.1 unreachable on startup: All offline
+2026-12-24 14:38:25 | ERROR | lightbridge.plc | - | Controller 192.168.20.67.1.1 unreachable on startup: All offline
+2026-12-24 14:38:25 | ERROR | lightbridge.plc | - | Controller 192.168.20.66.1.1 unreachable on startup: All offline
+2026-12-24 14:38:25 | ERROR | lightbridge.plc | - | Controller 192.168.20.51.1.1 unreachable on startup: All offline
+2026-12-24 14:38:25 | ERROR | lightbridge.database | - | Cloud database sync failed (pending rows preserved in SQLite): Simulated internet down
+2026-12-24 14:38:25 | INFO | lightbridge.database | - | Cloud database sync recovered.
+2026-12-24 14:38:25 | INFO | lightbridge.database | - | Cloud sync complete: 1 inserted, 1 deduplicated and cleared from SQLite.
+2026-12-24 14:38:25 | INFO | lightbridge.main | - | Saved 5 reading(s) to local SQLite.
+2026-12-24 14:38:25 | INFO | lightbridge.main | - | Saved 5 reading(s) to local SQLite.
+2026-12-24 14:38:25 | INFO | lightbridge.main | - | Saved 5 reading(s) to local SQLite.
+2026-12-24 14:38:25 | INFO | lightbridge.mqtt | - | MQTT connect initiated to CHANGE_ME:1883
+2026-12-24 14:38:25 | ERROR | lightbridge.mqtt | - | Invalid MQTT payload on 'octopus-fan-command': Expecting property name enclosed in double quotes: line 1 column 2 (char 1)
+2026-12-24 14:38:26 | INFO | lightbridge.mqtt | - | Received on-demand data request from MQTT client.
+2026-12-24 14:38:26 | ERROR | lightbridge.mqtt | - | MQTT publish skipped on 'lightbridgeAirQuality': broker not connected.
+2026-12-24 14:38:26 | ERROR | lightbridge.test | PLC1 | same error
+2026-12-24 14:38:26 | INFO | lightbridge.test | PLC1 | recovered (after 1 suppressed error(s))
+2026-12-24 14:38:26 | INFO | lightbridge.supervisor | - | Started worker PID=12108: C:\Program Files\Python314\python.exe -c import sys; sys.exit(1)
+2026-12-24 14:38:26 | ERROR | lightbridge.supervisor | - | Worker exited unexpectedly with code 1; restarting in 0.1s (rapid_restarts=1)...
+2026-12-24 14:38:26 | INFO | lightbridge.supervisor | - | Started worker PID=25732: C:\Program Files\Python314\python.exe -c import sys; sys.exit(1)
+2026-12-24 14:38:26 | INFO | lightbridge.supervisor | - | Started worker PID=6748: C:\Program Files\Python314\python.exe -c import time; time.sleep(60)
+2026-12-24 14:38:26 | ERROR | lightbridge.supervisor | - | Worker heartbeat stale (age=Nones > 0.3s); killing frozen worker and restarting in 0.1s...
+2026-12-24 14:38:26 | INFO | lightbridge.supervisor | - | Started worker PID=8052: C:\Program Files\Python314\python.exe -c import time; time.sleep(60)
+2026-12-24 14:38:26 | INFO | lightbridge.database | - | Legacy local MySQL migration complete: 1 migrated, 1 skipped.
+2026-12-24 14:38:26 | INFO | lightbridge.web_service | - | Connecting to AWS for zone data (client=15, location=7, zone=11)...
+2026-12-24 14:38:26 | WARNING | lightbridge.web_service | - | No data available from the AWS server.
+2026-12-24 14:38:26 | INFO | lightbridge.plc | - | Controller 192.168.20.52.1.1 connection recovered.
+2026-12-24 14:38:26 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_temp: Sensor disconnected
+2026-12-24 14:38:26 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_rh: Sensor disconnected
+2026-12-24 14:38:26 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_co2: Sensor disconnected
+2026-12-24 14:38:26 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_pm25: Sensor disconnected
+2026-12-24 14:38:26 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_pm10: Sensor disconnected
+2026-12-24 14:38:26 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_tvoc: Sensor disconnected
+2026-12-24 14:38:26 | ERROR | lightbridge.plc | - | All sensor parameters failed for FLOOR GROUND CRISIL; skipping empty reading.
+2026-12-24 14:38:27 | INFO | lightbridge.database | - | Cloud sync complete: 60 inserted, 0 deduplicated and cleared from SQLite.
+2026-12-24 14:38:27 | WARNING | lightbridge.database | - | SQLite unsynced backlog is growing (1250 pending row(s)); keeping all unsynced rows until cloud sync succeeds.
+2026-12-24 14:38:27 | ERROR | lightbridge.database | - | Cloud database sync failed (pending rows preserved in SQLite): Simulated commit failure
+2026-12-24 14:38:27 | WARNING | lightbridge.database | - | SQLite unsynced backlog is growing (1250 pending row(s)); keeping all unsynced rows until cloud sync succeeds.
+2026-12-24 14:38:27 | ERROR | lightbridge.database | - | Cloud database sync failed (pending rows preserved in SQLite): Simulated crash before SQLite delete
+2026-12-24 14:38:27 | INFO | lightbridge.database | - | Cloud database sync recovered.
+2026-12-24 14:38:27 | INFO | lightbridge.database | - | Cloud sync complete: 750 inserted, 500 deduplicated and cleared from SQLite.
+2026-12-24 14:38:27 | ERROR | lightbridge.database | - | Found 1 legacy synced=1 SQLite row(s) not confirmed in MySQL; keeping them.
+2026-12-24 14:38:27 | INFO | lightbridge.database | - | Cleaned up 1 confirmed legacy synced=1 SQLite row(s).
+2026-12-24 14:38:27 | ERROR | lightbridge.database | - | Skipping reading with missing or empty 'aq_name'.
+2026-12-24 14:38:27 | ERROR | lightbridge.database | - | Unparseable timestamp 'not-a-timestamp'; using current IST time instead.
+2026-12-24 14:38:27 | ERROR | lightbridge.plc | - | Invalid/error sum-read value for GVL_AQI.cr_gnd_co2 (RuntimeError('ADS symbol error')); trying individual read.
+2026-12-24 14:38:27 | ERROR | lightbridge.plc | - | ADS sum-read failed for 192.168.20.52.1.1, falling back to individual reads: Sum read unsupported
+2026-12-24 14:38:27 | ERROR | lightbridge.plc | - | Invalid sensor value for GVL_AQI.cr_gnd_tvoc: 'ERR_STRING'
+2026-12-24 14:38:27 | WARNING | lightbridge.mqtt | - | Dropping stale MQTT command on 'quantumPeripheralLightsCommand' (age=100.0s > 30.0s).
+2026-12-24 14:38:28 | INFO | lightbridge.mqtt | - | Received on-demand data request from MQTT client.
+2026-12-24 14:38:54 | INFO | lightbridge.gvl | - | Configuration loaded successfully

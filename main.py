@@ -5,6 +5,7 @@ import json
 import os
 import signal
 import sys
+import threading
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -27,7 +28,8 @@ MQTT_RETRY_INTERVAL_SECONDS = float(_intervals.get("mqtt_retry_seconds", 30.0))
 LOOP_SLEEP_SECONDS = float(_intervals.get("loop_sleep_seconds", 2.0))
 
 _logger = get_logger("main")
-_rate_logger = RateLimitedLogger(cooldown_seconds=300.0)
+_rate_logger = RateLimitedLogger()
+_heartbeat_lock = threading.Lock()
 _running = True
 
 
@@ -41,25 +43,28 @@ def _handle_signal(signum: int, frame: Any) -> None:
 def write_heartbeat(heartbeat_path: str = HEARTBEAT_FILE) -> None:
     """Update heartbeat timestamp file so the supervisor can detect freezes."""
     try:
-        os.makedirs(os.path.dirname(heartbeat_path), exist_ok=True)
-        tmp_path = f"{heartbeat_path}.tmp"
-        with open(tmp_path, "w", encoding="utf-8") as fh:
-            fh.write(f"{time.time():.3f}\n")
-        os.replace(tmp_path, heartbeat_path)
+        with _heartbeat_lock:
+            os.makedirs(os.path.dirname(heartbeat_path), exist_ok=True)
+            tmp_path = f"{heartbeat_path}.tmp"
+            with open(tmp_path, "w", encoding="utf-8") as fh:
+                fh.write(f"{time.time():.3f}\n")
+            os.replace(tmp_path, heartbeat_path)
     except OSError as exc:
         _rate_logger.error(_logger, "heartbeat", f"Failed to write heartbeat: {exc}")
 
 
 def collect_device_type_readings(device_type: Dict[str, Any]) -> Dict[str, Any]:
-    """Read all controllers for a given device_type and build the MQTT/DB payload."""
+    """Read all controllers for a given device_type in parallel and build the MQTT/DB payload."""
+    controllers = device_type.get("controllers", [])
+    items = plc.read_all_controllers(
+        controllers,
+        port=gvl.controller_port,
+        heartbeat_cb=write_heartbeat,
+    )
     mqtt_obj: Dict[str, Any] = {
         "device_type": device_type["device_type"],
-        "items": [],
+        "items": items,
     }
-    for controller in device_type.get("controllers", []):
-        items = plc.read_controller_items(controller, port=gvl.controller_port)
-        mqtt_obj["items"].extend(items)
-        write_heartbeat()
     return {
         "device_type": device_type["device_type"],
         "data": mqtt_obj,
@@ -70,9 +75,9 @@ def save_readings_locally(
     all_payloads: List[Dict[str, Any]],
     sqlite_path: str = db.DEFAULT_SQLITE_PATH,
 ) -> int:
-    """Persist collected readings to local SQLite first, preserving read timestamps."""
-    saved = 0
+    """Persist collected readings to local SQLite in a single batch transaction."""
     fallback_ts = db.now_ist_str()
+    records: List[Dict[str, Any]] = []
     for payload in all_payloads:
         items = payload.get("data", {}).get("items", [])
         for meter in items:
@@ -81,9 +86,8 @@ def save_readings_locally(
                 continue
             record = dict(meter)
             record["dttm"] = meter.get("dttm") or fallback_ts
-            if db.insert_record(record, sqlite_path=sqlite_path) is not None:
-                saved += 1
-    return saved
+            records.append(record)
+    return db.insert_records(records, sqlite_path=sqlite_path)
 
 
 def run_cycle(
@@ -103,7 +107,7 @@ def run_cycle(
     write_heartbeat(heartbeat_path)
 
     due_read = last_read_time is None or (now - last_read_time) >= read_interval
-    due_mqtt = bool(gvl.sendMqttData)
+    due_mqtt = mqtt.send_data_event.is_set() or bool(gvl.sendMqttData)
 
     if due_read or due_mqtt:
         all_payloads: List[Tuple[Dict[str, Any], Dict[str, Any]]] = []
@@ -129,6 +133,7 @@ def run_cycle(
                         f"mqtt_pub:{topic}",
                         f"Failed to publish on-demand MQTT payload to '{topic}' (broker may be disconnected).",
                     )
+            mqtt.send_data_event.clear()
             gvl.sendMqttData = False
 
     if (now - last_sync_time) >= sync_interval:
@@ -188,7 +193,7 @@ def main() -> int:
                 _rate_logger.error(
                     _logger, "main_loop", f"Unexpected error in main loop: {exc}"
                 )
-            time.sleep(LOOP_SLEEP_SECONDS)
+            mqtt.send_data_event.wait(timeout=LOOP_SLEEP_SECONDS)
     finally:
         mqtt.disconnect()
         lock.release()

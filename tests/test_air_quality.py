@@ -332,11 +332,13 @@ def test_mqtt_tls_order_disconnect_and_fan_command():
         finally:
             gvl.mqtt_broker_details["use_tls"] = False
 
-    # toggle_fan called cleanly on valid payload; invalid JSON does not raise
+    # toggle_fan called cleanly on valid payload via command worker; invalid JSON does not raise
     with patch("mqtt_service.plc.toggle_fan", return_value=True) as mock_fan:
         mqtt_service.handle_message("octopus-fan-command", "{'mode': 1, 'command': 1}")
+        mqtt_service._command_queue.join()
         mock_fan.assert_called_once_with(1)
         mqtt_service.handle_message("octopus-fan-command", "{bad json")
+    mqtt_service.stop_command_worker()
 
     # Whitespace-padded send-data payload sets gvl.sendMqttData
     gvl.sendMqttData = False
@@ -516,6 +518,14 @@ def test_all_null_item_skipped_and_outage_catchup_parity(tmp_path):
             sqlite_path=sqlite_file,
         )
 
+    # Snapshot SQLite rows before sync, then verify clear-after-upload and exact parity
+    conn = sqlite3.connect(sqlite_file)
+    sqlite_rows_before = conn.execute(
+        "SELECT loc, dttm, dt, tm, temp, rh, co2, pm25, pm10, tvoc "
+        "FROM local_lightbridge_air_quality ORDER BY dttm ASC, id ASC"
+    ).fetchall()
+    conn.close()
+
     cloud = FakeCloudDB()
     hb_calls = []
     with patch("database.mysql.connector.connect", side_effect=cloud.connect):
@@ -530,12 +540,263 @@ def test_all_null_item_skipped_and_outage_catchup_parity(tmp_path):
     assert len(hb_calls) == 3
     assert db.get_pending_count(sqlite_path=sqlite_file) == 0
 
-    # Compare SQLite and FakeCloudDB rows for count, values, and timestamps (oldest-first)
     conn = sqlite3.connect(sqlite_file)
-    sqlite_rows = conn.execute(
-        "SELECT loc, dttm, dt, tm, temp, rh, co2, pm25, pm10, tvoc "
-        "FROM local_lightbridge_air_quality ORDER BY dttm ASC, id ASC"
+    sqlite_rows_after = conn.execute(
+        "SELECT id FROM local_lightbridge_air_quality"
     ).fetchall()
     conn.close()
-    assert len(sqlite_rows) == len(cloud.rows) == 60
-    assert sqlite_rows == cloud.rows
+    assert len(sqlite_rows_after) == 0
+    assert len(sqlite_rows_before) == len(cloud.rows) == 60
+    assert sqlite_rows_before == cloud.rows
+
+
+# 17. Clear-after-upload: >500 pending rows, failure before/after commit, legacy synced=1 cleanup
+def test_clear_after_upload_batches_failures_and_legacy_synced(tmp_path):
+    from datetime import datetime, timedelta
+    import database as db
+
+    sqlite_file = str(tmp_path / "clear_test.db")
+    base_dt = datetime(2026, 12, 23, 0, 0, 0)
+
+    # Insert 1250 rows (> 500 batch_size -> 3 batches: 500, 500, 250) in one batch
+    records = []
+    for i in range(1250):
+        ts = (base_dt + timedelta(minutes=i)).strftime("%Y-%m-%d %H:%M:%S")
+        records.append(
+            {
+                "aq_name": f"LOC-{i % 5}",
+                "dttm": ts,
+                "parameters": {"temp": 22.0, "rh": 45.0, "co2": 400.0 + i, "pm25": 10.0, "pm10": 15.0, "tvoc": 0.2},
+            }
+        )
+    assert db.insert_records(records, sqlite_path=sqlite_file) == 1250
+
+    # Failure BEFORE commit: fail_commit=True -> all 1250 rows preserved in SQLite
+    fail_commit_cloud = FakeCloudDB(fail_commit=True)
+    with patch("database.mysql.connector.connect", side_effect=fail_commit_cloud.connect):
+        ins, skip = db.sync_pending_to_cloud(
+            cloud_conn_params={"host": "x", "user": "u", "password": "p", "database": "d"},
+            sqlite_path=sqlite_file,
+            batch_size=500,
+        )
+    assert (ins, skip) == (0, 0)
+    assert len(fail_commit_cloud.rows) == 0
+    assert db.get_pending_count(sqlite_path=sqlite_file) == 1250
+
+    # Failure AFTER commit (crash between MySQL commit and SQLite delete):
+    # Simulate by raising sqlite3.Error inside _delete_sqlite_ids on first batch
+    cloud = FakeCloudDB()
+    with patch("database.mysql.connector.connect", side_effect=cloud.connect), \
+         patch("database._delete_sqlite_ids", side_effect=sqlite3.Error("Simulated crash before SQLite delete")):
+        ins, skip = db.sync_pending_to_cloud(
+            cloud_conn_params={"host": "x", "user": "u", "password": "p", "database": "d"},
+            sqlite_path=sqlite_file,
+            batch_size=500,
+        )
+    assert len(cloud.rows) == 500  # First batch committed to MySQL
+    assert db.get_pending_count(sqlite_path=sqlite_file) == 1250  # SQLite still has all 1250
+
+    # Recovery sync: first 500 deduplicated (skipped) & deleted, remaining 750 inserted & deleted, NO duplicates
+    with patch("database.mysql.connector.connect", side_effect=cloud.connect):
+        ins, skip = db.sync_pending_to_cloud(
+            cloud_conn_params={"host": "x", "user": "u", "password": "p", "database": "d"},
+            sqlite_path=sqlite_file,
+            batch_size=500,
+        )
+    assert ins == 750
+    assert skip == 500
+    assert len(cloud.rows) == 1250
+    assert db.get_pending_count(sqlite_path=sqlite_file) == 0
+
+    # Legacy synced=1 cleanup: only delete rows confirmed in MySQL
+    conn = sqlite3.connect(sqlite_file)
+    conn.execute(
+        "INSERT INTO local_lightbridge_air_quality (loc, dttm, dt, tm, temp, synced) "
+        "VALUES ('LOC-0', '2026-12-23 00:00:00', '2026-12-23', '00:00:00', 22.0, 1)"
+    )
+    conn.execute(
+        "INSERT INTO local_lightbridge_air_quality (loc, dttm, dt, tm, temp, synced) "
+        "VALUES ('LOC-MISSING', '2026-12-23 00:00:00', '2026-12-23', '00:00:00', 22.0, 1)"
+    )
+    conn.commit()
+    conn.close()
+
+    with patch("database.mysql.connector.connect", side_effect=cloud.connect):
+        db.sync_pending_to_cloud(
+            cloud_conn_params={"host": "x", "user": "u", "password": "p", "database": "d"},
+            sqlite_path=sqlite_file,
+            batch_size=500,
+        )
+    conn = sqlite3.connect(sqlite_file)
+    remaining = conn.execute("SELECT loc FROM local_lightbridge_air_quality").fetchall()
+    conn.close()
+    assert remaining == [("LOC-MISSING",)]
+
+
+# 18. Bad timestamps & bad record isolation in insert_records
+def test_bad_timestamps_and_batch_record_isolation(tmp_path):
+    import database as db
+
+    sqlite_file = str(tmp_path / "ts_test.db")
+    records = [
+        {"aq_name": "", "dttm": "2026-12-24 10:00:00", "parameters": {"temp": 20.0}},  # bad record -> skipped
+        {"aq_name": "LOC-ISO", "dttm": "2026-12-24T10:15:30", "parameters": {"temp": 21.5}},
+        {"aq_name": "LOC-BADTS", "dttm": "not-a-timestamp", "parameters": {"temp": 22.5}},  # fallback to now_ist_str, NOT dropped
+    ]
+    inserted = db.insert_records(records, sqlite_path=sqlite_file)
+    assert inserted == 2
+
+    conn = sqlite3.connect(sqlite_file)
+    rows = conn.execute("SELECT loc, dttm, dt, tm, temp FROM local_lightbridge_air_quality ORDER BY id ASC").fetchall()
+    conn.close()
+    assert rows[0] == ("LOC-ISO", "2026-12-24 10:15:30", "2026-12-24", "10:15:30", 21.5)
+    assert rows[1][0] == "LOC-BADTS"
+    assert len(rows[1][1]) == 19  # YYYY-MM-DD HH:MM:SS
+
+
+# 19. PLC sum-read (read_list_by_name), per-symbol error rejection, fallback, and parallel polling
+def test_plc_sum_read_fallback_and_parallel_polling():
+    import gvl
+    import plc
+
+    ctrl = gvl.parameter_list[0]["controllers"][0]
+
+    # Case A: read_list_by_name succeeds, but one symbol has an Exception/error string -> fallback to read_by_name
+    class SumReadConn:
+        def __init__(self, net_id, port):
+            self.net_id = net_id
+
+        def open(self):
+            pass
+
+        def read_list_by_name(self, names):
+            res = {n: 24.0 for n in names}
+            res["GVL_AQI.cr_gnd_co2"] = RuntimeError("ADS symbol error")
+            return res
+
+        def read_by_name(self, name, dtype):
+            if name == "GVL_AQI.cr_gnd_co2":
+                return 450.0
+            return 24.0
+
+        def close(self):
+            pass
+
+    with patch("plc.pyads.Connection", side_effect=SumReadConn):
+        items = plc.read_controller_items(ctrl)
+        assert len(items) == 1
+        assert items[0]["parameters"]["temp"] == 24.0
+        assert items[0]["parameters"]["co2"] == 450.0
+
+    # Case B: read_list_by_name raises -> full fallback to read_by_name; error string rejected
+    class SumReadFailConn:
+        def __init__(self, net_id, port):
+            pass
+
+        def open(self):
+            pass
+
+        def read_list_by_name(self, names):
+            raise RuntimeError("Sum read unsupported")
+
+        def read_by_name(self, name, dtype):
+            if name.endswith("_tvoc"):
+                return "ERR_STRING"  # must NOT be stored as sensor value
+            return 23.0
+
+        def close(self):
+            pass
+
+    with patch("plc.pyads.Connection", side_effect=SumReadFailConn):
+        items = plc.read_controller_items(ctrl)
+        assert len(items) == 1
+        assert items[0]["parameters"]["temp"] == 23.0
+        assert items[0]["parameters"]["tvoc"] is None
+
+    # Case C: parallel polling of 5 controllers is faster than sequential
+    def slow_read(c, port=None):
+        time.sleep(0.15)
+        return [{"aq_id": c["items"][0]["id"], "aq_name": c["items"][0]["name"], "parameters": {"temp": 25.0}}]
+
+    controllers = gvl.parameter_list[0]["controllers"]
+    t0 = time.monotonic()
+    with patch("plc.read_controller_items", side_effect=slow_read):
+        all_items = plc.read_all_controllers(controllers)
+    elapsed = time.monotonic() - t0
+    assert len(all_items) == 5
+    assert elapsed < 0.5  # 5 * 0.15s = 0.75s sequential; parallel finishes in ~0.15s
+
+
+# 20. MQTT bounded queue, stale command drop, full queue logging, and send_data_event
+def test_mqtt_queue_stale_drop_and_full_queue():
+    import queue as pyqueue
+    import mqtt_service
+
+    mqtt_service.stop_command_worker()
+    while not mqtt_service._command_queue.empty():
+        try:
+            mqtt_service._command_queue.get_nowait()
+            mqtt_service._command_queue.task_done()
+        except pyqueue.Empty:
+            break
+
+    # Stale command (> COMMAND_STALE_SECONDS) is dropped without calling PLC
+    mqtt_service._command_queue.put_nowait((time.monotonic() - 100.0, "quantumPeripheralLightsCommand", "group15On"))
+    with patch("mqtt_service.plc.startLightGroup") as mock_light:
+        mqtt_service.start_command_worker()
+        mqtt_service._command_queue.join()
+        mock_light.assert_not_called()
+    mqtt_service.stop_command_worker()
+
+    # Full queue logs error without blocking
+    for _ in range(mqtt_service.COMMAND_QUEUE_MAXSIZE):
+        mqtt_service._command_queue.put_nowait((time.monotonic(), "quantumPeripheralLightsCommand", "group15On"))
+    with patch.object(mqtt_service._rate_logger, "error") as mock_err:
+        mqtt_service.handle_message("quantumPeripheralLightsCommand", "group15On")
+        assert any("mqtt_queue_full" in str(c) for c in mock_err.call_args_list)
+
+    while not mqtt_service._command_queue.empty():
+        mqtt_service._command_queue.get_nowait()
+        mqtt_service._command_queue.task_done()
+
+    # send-data sets threading.Event
+    mqtt_service.send_data_event.clear()
+    mqtt_service.handle_message("lightbridgeAirQuality-ask", "send-data")
+    assert mqtt_service.send_data_event.is_set()
+    mqtt_service.send_data_event.clear()
+
+
+# 21. Supervisor crash-loop backoff (including exit code 2) & configurable control_net_id
+def test_supervisor_backoff_and_control_net_id(tmp_path):
+    from supervisor import WorkerSupervisor
+    import gvl
+    import plc
+
+    sup = WorkerSupervisor(
+        worker_cmd=[sys.executable, "-c", "import sys; sys.exit(2)"],
+        heartbeat_file=str(tmp_path / "hb.txt"),
+        restart_limit_seconds=120.0,
+        restart_delay=1.0,
+        max_backoff=16.0,
+    )
+    # Rapid exit code 2 increases backoff exponentially
+    d1 = sup._compute_restart_delay(uptime=0.1, exit_code=2)
+    d2 = sup._compute_restart_delay(uptime=0.1, exit_code=1)
+    d3 = sup._compute_restart_delay(uptime=0.1, exit_code=1)
+    assert d1 == 2.0
+    assert d2 == 2.0
+    assert d3 == 4.0
+
+    # Stable uptime >= restart_limit_seconds resets backoff counter
+    d_reset = sup._compute_restart_delay(uptime=125.0, exit_code=1)
+    assert d_reset == 1.0
+
+    # control_net_id overrides first controller fallback
+    orig_control = getattr(gvl, "control_net_id", None)
+    try:
+        gvl.control_net_id = "192.168.20.99.1.1"
+        assert plc._get_default_control_net_id() == "192.168.20.99.1.1"
+        gvl.control_net_id = None
+        assert plc._get_default_control_net_id() == gvl.parameter_list[0]["controllers"][0]["controller_net_id"]
+    finally:
+        gvl.control_net_id = orig_control
