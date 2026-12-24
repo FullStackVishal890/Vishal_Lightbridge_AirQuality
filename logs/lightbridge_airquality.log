@@ -385,3 +385,4 @@
 2026-12-23 11:34:01 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_tvoc: Sensor disconnected
 2026-12-23 11:34:01 | ERROR | lightbridge.plc | - | All sensor parameters failed for FLOOR GROUND CRISIL; skipping empty reading.
 2026-12-23 11:34:01 | INFO | lightbridge.database | - | Cloud sync complete: 60 inserted, 0 deduplicated.
+2026-12-24 12:11:51 | INFO | lightbridge.gvl | - | Configuration loaded successfully
