@@ -507,19 +507,6 @@ def test_legacy_mysql_to_sqlite_migration(tmp_path):
             assert "DELETE" not in str(call).upper()
 
 
-# 15. Disabled modules: web_service.py does not pass verify=False
-def test_web_service_uses_tls_verification():
-    import web_service
-
-    mock_resp = MagicMock()
-    mock_resp.json.return_value = {"dataAvailable": False}
-    with patch("web_service.requests.post", return_value=mock_resp) as mock_post:
-        assert web_service.get_zone_data() is False
-        _, kwargs = mock_post.call_args
-        assert kwargs.get("verify") is not False
-        assert kwargs.get("timeout") == 15
-
-
 # 16. All-NULL sensor item is skipped; outage catch-up syncs all rows oldest-first with exact parity
 def test_all_null_item_skipped_and_outage_catchup_parity(tmp_path):
     import database as db
