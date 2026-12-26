@@ -297,11 +297,17 @@ def main() -> int:
     """Entry point for the Lightbridge Air Quality worker."""
     lock = SingleInstanceLock("LightbridgeAirQualityWorker")
     if not lock.acquire():
-        _logger.error(
-            "Another instance of Lightbridge Air Quality worker is already running "
-            "(stop the existing 'LightbridgeAirQualitySupervisor' scheduled task or "
-            "existing python process running main.py/supervisor.py before starting a new one)."
-        )
+        if lock.last_error not in (None, 0, 183):
+            _logger.error(
+                f"Failed to acquire single-instance lock (Windows error {lock.last_error})."
+            )
+        else:
+            pid_info = f" (PID={lock.owner_pid})" if lock.owner_pid else ""
+            _logger.error(
+                f"Another instance of Lightbridge Air Quality worker is already running{pid_info} "
+                "(stop the existing 'LightbridgeAirQualitySupervisor' scheduled task or "
+                "existing python process running main.py/supervisor.py before starting a new one)."
+            )
         return 1
 
     signal.signal(signal.SIGINT, _handle_signal)

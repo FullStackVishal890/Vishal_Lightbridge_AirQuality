@@ -175,7 +175,13 @@ def main() -> int:
     """Entry point for the Windows supervisor."""
     lock = SingleInstanceLock("LightbridgeAirQualitySupervisor")
     if not lock.acquire():
-        _logger.error("Another supervisor instance is already running.")
+        if lock.last_error not in (None, 0, 183):
+            _logger.error(
+                f"Failed to acquire supervisor single-instance lock (Windows error {lock.last_error})."
+            )
+        else:
+            pid_info = f" (PID={lock.owner_pid})" if lock.owner_pid else ""
+            _logger.error(f"Another supervisor instance is already running{pid_info}.")
         return 1
 
     sup = WorkerSupervisor()

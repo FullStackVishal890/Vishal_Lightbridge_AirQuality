@@ -385,16 +385,49 @@ def test_logging_redaction_and_rate_limit():
 
 
 # 11. Single-instance lock
-def test_single_instance_lock():
+def test_single_instance_lock(tmp_path):
     from instance_lock import SingleInstanceLock
 
-    lock1 = SingleInstanceLock("LightbridgeTestMutexUnique")
-    lock2 = SingleInstanceLock("LightbridgeTestMutexUnique")
+    pid_dir = str(tmp_path)
+    lock_name = f"LightbridgeTestMutexUnique_{os.getpid()}"
+    lock1 = SingleInstanceLock(lock_name, pid_dir=pid_dir)
+    lock2 = SingleInstanceLock(lock_name, pid_dir=pid_dir)
     assert lock1.acquire() is True
+    assert lock1.owner_pid == os.getpid()
     assert lock2.acquire() is False
+    assert lock2.owner_pid == os.getpid()
     lock1.release()
     assert lock2.acquire() is True
     lock2.release()
+
+    # Subprocess crash/kill test: killing holder releases OS mutex automatically
+    proc_name = f"LightbridgeSubprocMutex_{os.getpid()}"
+    hold_code = (
+        "import sys, time; "
+        f"from instance_lock import SingleInstanceLock; "
+        f"l = SingleInstanceLock({proc_name!r}, pid_dir={pid_dir!r}); "
+        "assert l.acquire(); print('LOCKED', flush=True); time.sleep(30)"
+    )
+    proc = subprocess.Popen(
+        [sys.executable, "-c", hold_code],
+        cwd=PROJECT_DIR,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        line = proc.stdout.readline().strip()
+        assert line == "LOCKED"
+        contender = SingleInstanceLock(proc_name, pid_dir=pid_dir)
+        assert contender.acquire() is False
+        assert contender.owner_pid == proc.pid
+        proc.kill()
+        proc.wait(timeout=5)
+        assert contender.acquire() is True
+        contender.release()
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait(timeout=5)
 
 
 # 12 & 13. Supervisor crash recovery and freeze recovery
