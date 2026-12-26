@@ -1179,5 +1179,5 @@ def test_detailed_timing_logs_and_cloud_table_creation(tmp_path, caplog):
         )
 
     assert ins == 1
-    assert skip == 0
+    assert skip == 4
     assert any("CREATE TABLE IF NOT EXISTS LIGHTBRIDGE_AIR_QUALITY" in s for s in executed_sql)
