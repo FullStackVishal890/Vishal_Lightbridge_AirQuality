@@ -1123,16 +1123,21 @@ def test_detailed_timing_logs_and_cloud_table_creation(tmp_path, caplog):
 
     messages = [rec.getMessage() for rec in caplog.records]
     assert any(
-        "Data received and saved" in m
-        and "Next data read expected at" in m
-        and "reading_seconds=600s" in m
-        and "upload_seconds=1800s" in m
+        "RECEIVED  PLC" in m
+        and "next expected:" in m
+        and "every 600s, intervals.reading_seconds" in m
         for m in messages
     )
     assert any(
-        "Triggered cloud MySQL sync at" in m
-        and "Next cloud MySQL sync expected at" in m
-        and "upload_seconds=1800s" in m
+        "LOCAL OK  5 rows" in m
+        and "next save:" in m
+        and "every 600s, intervals.reading_seconds" in m
+        for m in messages
+    )
+    assert any(
+        "SYNC TRIG" in m
+        and "next sync:" in m
+        and "every 1800s, intervals.upload_seconds" in m
         for m in messages
     )
 

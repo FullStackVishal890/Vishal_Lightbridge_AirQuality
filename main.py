@@ -226,24 +226,16 @@ def run_cycle(
                 received_dt = datetime.now(db.IST_TZ)
                 received_str = received_dt.strftime("%Y-%m-%d %H:%M:%S")
                 next_read_str = _format_next_time(received_dt, read_interval)
-                next_sync_remaining = max(0.0, sync_interval - (now - last_sync_time))
-                next_sync_str = _format_next_time(received_dt, next_sync_remaining)
-                if saved == 0:
-                    _logger.info(
-                        f"No valid readings received/saved to local SQLite at {received_str} IST. "
-                        f"Next data read expected at {next_read_str} IST "
-                        f"(in {int(read_interval)}s; last_read_time + reading_seconds={int(read_interval)}s). "
-                        f"Next cloud MySQL sync expected at {next_sync_str} IST "
-                        f"(in {int(next_sync_remaining)}s; upload_seconds={int(sync_interval)}s)."
-                    )
-                else:
-                    _logger.info(
-                        f"Data received and saved ({saved} reading(s)) to local SQLite at {received_str} IST. "
-                        f"Next data read expected at {next_read_str} IST "
-                        f"(in {int(read_interval)}s; last_read_time + reading_seconds={int(read_interval)}s). "
-                        f"Next cloud MySQL sync expected at {next_sync_str} IST "
-                        f"(in {int(next_sync_remaining)}s; upload_seconds={int(sync_interval)}s)."
-                    )
+                _logger.info(
+                    f"[{received_str} IST] RECEIVED  PLC ({len(records)} rows) | "
+                    f"next expected: {next_read_str} IST "
+                    f"(every {int(read_interval)}s, intervals.reading_seconds)"
+                )
+                _logger.info(
+                    f"[{received_str} IST] LOCAL OK  {saved} rows | "
+                    f"next save: {next_read_str} IST "
+                    f"(every {int(read_interval)}s, intervals.reading_seconds)"
+                )
             else:
                 _rate_logger.error(
                     _logger,
@@ -262,18 +254,9 @@ def run_cycle(
                 if mqtt.publish(topic, json.dumps(data_sendable)):
                     mqtt_dt = datetime.now(db.IST_TZ)
                     mqtt_str = mqtt_dt.strftime("%Y-%m-%d %H:%M:%S")
-                    next_read_remaining = (
-                        0.0
-                        if last_read_time is None
-                        else max(0.0, read_interval - (now - last_read_time))
-                    )
-                    next_read_str = _format_next_time(mqtt_dt, next_read_remaining)
-                    next_sync_remaining = max(0.0, sync_interval - (now - last_sync_time))
-                    next_sync_str = _format_next_time(mqtt_dt, next_sync_remaining)
                     _logger.info(
-                        f"Published on-demand MQTT payload to '{topic}' at {mqtt_str} IST. "
-                        f"Next scheduled data read at {next_read_str} IST (in {int(next_read_remaining)}s); "
-                        f"next cloud MySQL sync at {next_sync_str} IST (in {int(next_sync_remaining)}s)."
+                        f"[{mqtt_str} IST] RECEIVED  MQTT send-data -> '{topic}' | "
+                        "next expected: unknown (external MQTT event on 'lightbridgeAirQuality-ask')"
                     )
                 else:
                     _rate_logger.error(
@@ -289,9 +272,8 @@ def run_cycle(
         sync_str = sync_dt.strftime("%Y-%m-%d %H:%M:%S")
         next_sync_str = _format_next_time(sync_dt, sync_interval)
         _logger.info(
-            f"Triggered cloud MySQL sync at {sync_str} IST. "
-            f"Next cloud MySQL sync expected at {next_sync_str} IST "
-            f"(in {int(sync_interval)}s; last_sync_time + upload_seconds={int(sync_interval)}s)."
+            f"[{sync_str} IST] SYNC TRIG | next sync: {next_sync_str} IST "
+            f"(every {int(sync_interval)}s, intervals.upload_seconds)"
         )
         if sync_worker is not None:
             sync_worker.trigger()

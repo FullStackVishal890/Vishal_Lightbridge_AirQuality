@@ -481,6 +481,17 @@ def ensure_cloud_index(cloud_cursor: Any, cloud_conn: Any) -> bool:
         return False
 
 
+def _get_upload_interval_seconds(default: float = 1800.0) -> float:
+    """Read intervals.upload_seconds from config.json, falling back to default."""
+    try:
+        val = load_config().get("intervals", {}).get("upload_seconds")
+        if val is not None:
+            return float(val)
+    except Exception:
+        pass
+    return default
+
+
 def _check_backlog_growth(pending_count: int) -> None:
     """Warn if unsynced SQLite rows are growing or exceed threshold; never delete them."""
     global _last_pending_count
@@ -714,10 +725,14 @@ def sync_pending_to_cloud(
                 "cloud_sync",
                 recovery_message="Cloud database sync recovered.",
             )
+            now_dt = datetime.now(IST_TZ)
+            upload_sec = _get_upload_interval_seconds()
+            next_sync_dt = now_dt + timedelta(seconds=upload_sec)
             _logger.info(
-                f"Cloud sync complete at {now_ist_str()} IST: {total_inserted} uploaded to MySQL, "
-                f"{total_skipped} deduplicated and cleared, "
-                f"{remaining_pending} pending in SQLite."
+                f"[{now_dt:%Y-%m-%d %H:%M:%S} IST] MYSQL OK  {total_inserted} rows "
+                f"(dedup={total_skipped}, pending={remaining_pending}) | "
+                f"next sync: {next_sync_dt:%Y-%m-%d %H:%M:%S} IST "
+                f"(every {int(upload_sec)}s, intervals.upload_seconds)"
             )
             return (total_inserted, total_skipped)
 
@@ -741,15 +756,26 @@ def sync_pending_to_cloud(
             pending_text = (
                 f"{remaining_pending}" if remaining_pending is not None else "unknown"
             )
-            _rate_logger.error(
-                _logger,
-                "cloud_sync",
-                f"Cloud database sync failed on attempt {attempt}/{attempts} "
-                f"({pending_text} pending row(s) left in SQLite; "
-                f"uploaded={total_inserted}, deduplicated={total_skipped}): {exc!r}",
-            )
+            now_dt = datetime.now(IST_TZ)
             if attempt < attempts and retry_delay > 0:
-                time.sleep(retry_delay * attempt)
+                wait_sec = retry_delay * attempt
+                next_retry_dt = now_dt + timedelta(seconds=wait_sec)
+                _logger.error(
+                    f"[{now_dt:%Y-%m-%d %H:%M:%S} IST] MYSQL FAIL attempt {attempt}/{attempts} "
+                    f"({pending_text} pending): {exc!r} | "
+                    f"next retry: {next_retry_dt:%Y-%m-%d %H:%M:%S} IST "
+                    f"(in {wait_sec:.0f}s, retry_delay*attempt)"
+                )
+                time.sleep(wait_sec)
+            else:
+                upload_sec = _get_upload_interval_seconds()
+                next_sync_dt = now_dt + timedelta(seconds=upload_sec)
+                _logger.error(
+                    f"[{now_dt:%Y-%m-%d %H:%M:%S} IST] MYSQL FAIL attempt {attempt}/{attempts} "
+                    f"({pending_text} pending): {exc!r} | "
+                    f"next sync: {next_sync_dt:%Y-%m-%d %H:%M:%S} IST "
+                    f"(every {int(upload_sec)}s, intervals.upload_seconds)"
+                )
         finally:
             if cloud_cursor is not None:
                 try:
