@@ -1139,6 +1139,7 @@ def test_detailed_timing_logs_and_cloud_table_creation(tmp_path, caplog):
     with caplog.at_level(logging.INFO, logger="lightbridge"), \
          patch("main.plc.read_controller_items", return_value=[{"aq_id": "aq1", "aq_name": "LOC1", "dttm": "2026-12-26 12:00:00", "parameters": {"temp": 22.0, "rh": 40.0, "co2": 400.0, "pm25": 5.0, "pm10": 8.0, "tvoc": 0.1}}]), \
          patch("main.db.sync_pending_to_cloud") as mock_sync, \
+         patch("main.db.sync_pending_alerts_to_cloud") as mock_alert_sync, \
          patch("main.mqtt.ensure_connected"):
         last_read, last_sync, _ = main.run_cycle(
             now=1800.0,
@@ -1153,26 +1154,12 @@ def test_detailed_timing_logs_and_cloud_table_creation(tmp_path, caplog):
         assert last_read == 1800.0
         assert last_sync == 1800.0
         assert mock_sync.call_count == 1
+        assert mock_alert_sync.call_count == 1
 
     messages = [rec.getMessage() for rec in caplog.records]
-    assert any(
-        "RECEIVED  PLC" in m
-        and "next expected:" in m
-        and "every 600s, intervals.reading_seconds" in m
-        for m in messages
-    )
-    assert any(
-        "LOCAL OK  5 rows" in m
-        and "next save:" in m
-        and "every 600s, intervals.reading_seconds" in m
-        for m in messages
-    )
-    assert any(
-        "SYNC TRIG" in m
-        and "next sync:" in m
-        and "every 1800s, intervals.upload_seconds" in m
-        for m in messages
-    )
+    assert any("[PLC READ]" in m and "5 readings from 5 controllers. Next:" in m for m in messages)
+    assert any("[LOCAL SAVE]" in m and "5 readings saved locally. Next:" in m for m in messages)
+    assert any("[ALERT]" in m and "none" in m for m in messages)
 
     executed_sql = []
 
@@ -1218,4 +1205,95 @@ def test_detailed_timing_logs_and_cloud_table_creation(tmp_path, caplog):
 
     assert ins == 1
     assert skip == 4
-    assert any("CREATE TABLE IF NOT EXISTS LIGHTBRIDGE_AIR_QUALITY" in s for s in executed_sql)
+    expected_table = db.get_cloud_table_name().upper()
+    assert any(f"CREATE TABLE IF NOT EXISTS {expected_table}" in s for s in executed_sql)
+
+
+# 25. Config-driven test tables and alerts SQLite -> MySQL retention & upload
+def test_config_tables_and_alerts_end_to_end(tmp_path):
+    import os
+    import database as db
+    import main
+
+    real_cfg = os.path.join(os.path.dirname(db.__file__), "config.json")
+    assert db.get_cloud_table_name(real_cfg) == "test_lightbridge_air_quality"
+    assert db.get_cloud_alerts_table_name(real_cfg) == "test_lightbridge_air_quality_alert"
+    conn_params = db.get_cloud_conn_params(real_cfg)
+    assert "table" not in conn_params
+    assert "alerts_table" not in conn_params
+
+    sqlite_file = str(tmp_path / "alerts_test.db")
+    records = [
+        {
+            "aq_name": "FLOOR 1 TEST",
+            "dttm": "2026-12-26 13:30:00",
+            "parameters": {"temp": 34.0, "rh": 45.0, "co2": 500.0, "pm25": 10.0, "pm10": 15.0, "tvoc": 0.2},
+        }
+    ]
+    alerts = db.evaluate_alerts(records, thresholds={"temp": 30.0, "co2": 1000.0})
+    assert len(alerts) == 1
+    assert alerts[0]["param_name"] == "temp"
+    assert alerts[0]["alert_type"] == "HIGH_THRESHOLD"
+    assert db.insert_alerts(alerts, sqlite_path=sqlite_file) == 1
+    assert db.get_pending_alerts_count(sqlite_path=sqlite_file) == 1
+
+    # Simulate failed MySQL connection: alert must remain in SQLite
+    with patch("database.mysql.connector.connect", side_effect=OSError("connection refused")):
+        ins, skip = db.sync_pending_alerts_to_cloud(
+            cloud_conn_params={"host": "bad", "user": "u", "password": "p", "database": "d"},
+            sqlite_path=sqlite_file,
+            max_retries=1,
+            retry_delay=0.0,
+        )
+    assert (ins, skip) == (0, 0)
+    assert db.get_pending_alerts_count(sqlite_path=sqlite_file) == 1
+
+    # Now simulate MySQL recovery via --test-alert style or sync
+    uploaded = []
+
+    class AlertCursor:
+        def execute(self, sql, params=()):
+            self._sql = sql.strip().upper()
+            if self._sql.startswith("SHOW INDEX"):
+                self._res = [("t", 1, "idx", 1, "loc"), ("t", 1, "idx", 2, "dttm")]
+            else:
+                self._res = []
+
+        def executemany(self, sql, seq):
+            uploaded.extend(seq)
+
+        def fetchall(self):
+            return list(getattr(self, "_res", []))
+
+        def close(self):
+            pass
+
+    class AlertConn:
+        def cursor(self):
+            return AlertCursor()
+
+        def commit(self):
+            pass
+
+        def rollback(self):
+            pass
+
+        def close(self):
+            pass
+
+    with patch("database.mysql.connector.connect", return_value=AlertConn()):
+        ins, skip = db.sync_pending_alerts_to_cloud(
+            cloud_conn_params={"host": "ok", "user": "u", "password": "p", "database": "d"},
+            sqlite_path=sqlite_file,
+            max_retries=1,
+            retry_delay=0.0,
+        )
+    assert (ins, skip) == (1, 0)
+    assert len(uploaded) == 1
+    assert db.get_pending_alerts_count(sqlite_path=sqlite_file) == 0
+
+    # Verify --test-alert helper runs without touching PLC
+    with patch("main.plc.read_controller_items", side_effect=AssertionError("PLC should not be touched")), \
+         patch("database.mysql.connector.connect", return_value=AlertConn()):
+        rc = main.run_test_alert(sqlite_path=sqlite_file)
+    assert rc == 0

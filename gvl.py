@@ -31,7 +31,7 @@ control_net_id: Optional[str] = _plc_cfg.get("control_net_id") or None
 # ============================================================
 
 mqtt_broker_details = config["mqtt"]
-_logger.info(f"Configuration loaded successfully from {resolve_config_path()}")
+_logger.debug(f"Configuration loaded successfully from {resolve_config_path()}")
 
 _SENSOR_SPECS: Tuple[Tuple[str, str], ...] = (
     ("temp", "temp"),
@@ -79,7 +79,7 @@ parameter_list: List[Dict[str, Any]] = [
     {
         "device_type": "airQuality",
         "mqtt_topic": "lightbridgeAirQuality",
-        "table": "lightbridge_air_quality",
+        "table": config.get("database", {}).get("table", ""),
         "frequency": 3600,
         "counter": 0,
         "controllers": [

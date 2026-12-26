@@ -16,7 +16,9 @@ PROJECT_DIR = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_SQLITE_PATH = os.path.join(PROJECT_DIR, "data", "lightbridge_air_quality.db")
 
 local_table = "local_lightbridge_air_quality"
+local_alerts_table = "local_lightbridge_air_quality_alert"
 cloud_table = "lightbridge_air_quality"
+cloud_alerts_table = "lightbridge_air_quality_alert"
 
 _logger = get_logger("database")
 _rate_logger = RateLimitedLogger()
@@ -24,12 +26,19 @@ _rate_logger = RateLimitedLogger()
 IST_TZ = timezone(timedelta(hours=5, minutes=30))
 DEFAULT_TIME_ZONE = "+05:30"
 BACKLOG_WARNING_THRESHOLD = 1000
+DEFAULT_ALERT_THRESHOLDS: Dict[str, float] = {
+    "temp": 30.0,
+    "co2": 1000.0,
+    "pm25": 35.0,
+    "pm10": 50.0,
+    "tvoc": 1.0,
+}
 
 _cached_cloud_params: Optional[Dict[str, Any]] = None
 _schema_lock = threading.Lock()
 _initialized_paths: Set[str] = set()
 _last_pending_count: Optional[int] = None
-_cloud_index_checked: bool = False
+_cloud_index_checked: Set[str] = set()
 
 
 def now_ist_str() -> str:
@@ -116,13 +125,59 @@ def get_cloud_conn_params(config_path: Optional[str] = None) -> Dict[str, Any]:
     """Load cloud MySQL connection parameters from config.json."""
     global _cached_cloud_params
     if _cached_cloud_params is not None and config_path is None:
-        return _cached_cloud_params
+        return dict(_cached_cloud_params)
     cfg = load_config(config_path)
     params = dict(cfg["database"])
+    params.pop("table", None)
+    params.pop("alerts_table", None)
     params.setdefault("connection_timeout", 10)
     if config_path is None:
-        _cached_cloud_params = params
+        _cached_cloud_params = dict(params)
     return params
+
+
+def get_cloud_table_name(config_path: Optional[str] = None) -> str:
+    """Resolve cloud MySQL readings table name from config.json."""
+    try:
+        cfg = load_config(config_path)
+        db_cfg = cfg.get("database", {})
+        aws_cfg = cfg.get("aws_sync_database", {})
+        table_name = db_cfg.get("table") or aws_cfg.get("table")
+        if table_name and str(table_name).strip():
+            return str(table_name).strip()
+    except ConfigError:
+        pass
+    return cloud_table
+
+
+def get_cloud_alerts_table_name(config_path: Optional[str] = None) -> str:
+    """Resolve cloud MySQL alerts table name from config.json."""
+    try:
+        cfg = load_config(config_path)
+        db_cfg = cfg.get("database", {})
+        aws_cfg = cfg.get("aws_sync_database", {})
+        table_name = db_cfg.get("alerts_table") or aws_cfg.get("alerts_table")
+        if table_name and str(table_name).strip():
+            return str(table_name).strip()
+    except ConfigError:
+        pass
+    return cloud_alerts_table
+
+
+def get_alert_thresholds(config_path: Optional[str] = None) -> Dict[str, float]:
+    """Load alert thresholds from config.json, falling back to defaults."""
+    thresholds = dict(DEFAULT_ALERT_THRESHOLDS)
+    try:
+        cfg = load_config(config_path)
+        custom = cfg.get("alerts", {}).get("thresholds", {})
+        if isinstance(custom, dict):
+            for k, v in custom.items():
+                val = _coerce_sensor_value(v)
+                if val is not None:
+                    thresholds[str(k)] = val
+    except ConfigError:
+        pass
+    return thresholds
 
 
 def _connect_sqlite(sqlite_path: str = DEFAULT_SQLITE_PATH) -> sqlite3.Connection:
@@ -159,6 +214,24 @@ def _connect_sqlite(sqlite_path: str = DEFAULT_SQLITE_PATH) -> sqlite3.Connectio
             )
             conn.execute(
                 f"CREATE INDEX IF NOT EXISTS idx_{local_table}_synced ON {local_table} (synced, id);"
+            )
+            conn.execute(
+                f"""
+                CREATE TABLE IF NOT EXISTS {local_alerts_table} (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    loc TEXT NOT NULL,
+                    dttm TEXT NOT NULL,
+                    param_name TEXT NOT NULL,
+                    param_value REAL,
+                    threshold_value REAL,
+                    alert_type TEXT NOT NULL,
+                    message TEXT,
+                    synced INTEGER NOT NULL DEFAULT 0
+                );
+                """
+            )
+            conn.execute(
+                f"CREATE INDEX IF NOT EXISTS idx_{local_alerts_table}_synced ON {local_alerts_table} (synced, id);"
             )
             conn.commit()
             _initialized_paths.add(abs_path)
@@ -379,11 +452,13 @@ def _cleanup_legacy_synced_rows(
     cloud_cursor: Any,
     batch_size: int,
     heartbeat_cb: Optional[Callable[[], None]] = None,
+    cloud_table_name: Optional[str] = None,
 ) -> int:
     """Delete old synced=1 rows ONLY after confirming (loc, dttm, 6 sensors) in cloud MySQL.
 
     Unconfirmed synced=1 rows are never deleted; they are requeued to synced=0.
     """
+    target_table = cloud_table_name or get_cloud_table_name()
     cleaned = 0
     last_id = 0
     while True:
@@ -407,7 +482,7 @@ def _cleanup_legacy_synced_rows(
 
         cloud_cursor.execute(
             f"SELECT loc, dttm, temp, rh, co2, pm25, pm10, tvoc "
-            f"FROM {cloud_table} WHERE dttm >= %s AND dttm <= %s",
+            f"FROM {target_table} WHERE dttm >= %s AND dttm <= %s",
             (min_dttm, max_dttm),
         )
         existing_by_key: Dict[Tuple[str, str], List[Tuple[Optional[float], ...]]] = {}
@@ -444,13 +519,20 @@ def _cleanup_legacy_synced_rows(
     return cleaned
 
 
-def ensure_cloud_index(cloud_cursor: Any, cloud_conn: Any) -> bool:
+def ensure_cloud_index(
+    cloud_cursor: Any,
+    cloud_conn: Any,
+    table_name: Optional[str] = None,
+) -> bool:
     """Verify composite index on (loc, dttm) exists on cloud MySQL; create it if missing."""
     global _cloud_index_checked
-    if _cloud_index_checked:
+    if not isinstance(_cloud_index_checked, set):
+        _cloud_index_checked = set()
+    target_table = table_name or get_cloud_table_name()
+    if target_table in _cloud_index_checked:
         return True
     try:
-        cloud_cursor.execute(f"SHOW INDEX FROM {cloud_table}")
+        cloud_cursor.execute(f"SHOW INDEX FROM {target_table}")
         rows = cloud_cursor.fetchall()
         indexes: Dict[str, Dict[int, str]] = {}
         for row in rows:
@@ -466,17 +548,17 @@ def ensure_cloud_index(cloud_cursor: Any, cloud_conn: Any) -> bool:
         )
         if not has_composite:
             cloud_cursor.execute(
-                f"CREATE INDEX idx_{cloud_table}_loc_dttm ON {cloud_table} (loc, dttm)"
+                f"CREATE INDEX idx_{target_table}_loc_dttm ON {target_table} (loc, dttm)"
             )
             cloud_conn.commit()
-            _logger.info(f"Created composite index idx_{cloud_table}_loc_dttm on {cloud_table} (loc, dttm).")
-        _cloud_index_checked = True
+            _logger.debug(f"Created composite index idx_{target_table}_loc_dttm on {target_table} (loc, dttm).")
+        _cloud_index_checked.add(target_table)
         return True
     except mysql.connector.Error as exc:
         _rate_logger.error(
             _logger,
-            "cloud_index",
-            f"Unable to verify/create (loc, dttm) index on {cloud_table}: {exc}",
+            f"cloud_index:{target_table}",
+            f"[ERROR]        Index check failed on {target_table}: {exc}",
         )
         return False
 
@@ -515,6 +597,7 @@ def sync_pending_to_cloud(
     max_retries: int = 3,
     retry_delay: float = 2.0,
     heartbeat_cb: Optional[Callable[[], None]] = None,
+    cloud_table_name: Optional[str] = None,
 ) -> Tuple[int, int]:
     """Upload unsynced SQLite rows to cloud MySQL, oldest first, with bounded batches and retries.
 
@@ -526,14 +609,22 @@ def sync_pending_to_cloud(
     sqlite_conn: Optional[sqlite3.Connection] = None
     cloud_conn = None
     cloud_cursor = None
+    total_sent = 0
     total_inserted = 0
     total_skipped = 0
     attempts = max(1, int(max_retries))
+    target_table = cloud_table_name or get_cloud_table_name()
+    db_name = (cloud_conn_params or {}).get("database")
 
     for attempt in range(1, attempts + 1):
         try:
             if cloud_conn_params is None:
                 cloud_conn_params = get_cloud_conn_params()
+            else:
+                cloud_conn_params = dict(cloud_conn_params)
+                cloud_conn_params.pop("table", None)
+                cloud_conn_params.pop("alerts_table", None)
+            db_name = cloud_conn_params.get("database", "lightbridge_db")
 
             sqlite_conn = _connect_sqlite(sqlite_path)
             pending_count_row = sqlite_conn.execute(
@@ -548,11 +639,17 @@ def sync_pending_to_cloud(
 
             if pending_count == 0 and legacy_synced_count == 0:
                 _last_pending_count = 0
-                _logger.info("Cloud sync check: 0 pending row(s) in SQLite.")
+                now_dt = datetime.now(IST_TZ)
+                upload_sec = _get_upload_interval_seconds()
+                next_sync_dt = now_dt + timedelta(seconds=upload_sec)
+                _logger.info(
+                    f"[CLOUD UPLOAD] 0 sent, 0 inserted into {db_name}.{target_table} "
+                    f"(duplicates skipped: 0). Pending: 0. Next: {next_sync_dt:%H:%M:%S}"
+                )
                 return (0, 0)
 
-            _logger.info(
-                f"Starting cloud sync attempt {attempt}/{attempts}: {pending_count} pending row(s) in SQLite."
+            _logger.debug(
+                f"Starting cloud sync attempt {attempt}/{attempts}: {pending_count} pending row(s) in SQLite -> {db_name}.{target_table}."
             )
 
             cloud_conn = mysql.connector.connect(**cloud_conn_params)
@@ -565,7 +662,7 @@ def sync_pending_to_cloud(
             try:
                 cloud_cursor.execute(
                     f"""
-                    CREATE TABLE IF NOT EXISTS {cloud_table} (
+                    CREATE TABLE IF NOT EXISTS {target_table} (
                         id INT AUTO_INCREMENT PRIMARY KEY,
                         loc VARCHAR(255) NOT NULL,
                         dttm DATETIME NOT NULL,
@@ -584,14 +681,18 @@ def sync_pending_to_cloud(
             except mysql.connector.Error:
                 pass
 
-            ensure_cloud_index(cloud_cursor, cloud_conn)
+            ensure_cloud_index(cloud_cursor, cloud_conn, table_name=target_table)
 
             if legacy_synced_count > 0:
                 cleaned = _cleanup_legacy_synced_rows(
-                    sqlite_conn, cloud_cursor, batch_size, heartbeat_cb=heartbeat_cb
+                    sqlite_conn,
+                    cloud_cursor,
+                    batch_size,
+                    heartbeat_cb=heartbeat_cb,
+                    cloud_table_name=target_table,
                 )
                 if cleaned > 0:
-                    _logger.info(f"Cleaned up {cleaned} confirmed legacy synced=1 SQLite row(s).")
+                    _logger.debug(f"Cleaned up {cleaned} confirmed legacy synced=1 SQLite row(s).")
 
             batches_processed = 0
             while max_batches is None or batches_processed < max_batches:
@@ -610,13 +711,14 @@ def sync_pending_to_cloud(
                     break
 
                 batches_processed += 1
+                total_sent += len(pending_rows)
                 min_dttm = min(r["dttm"] for r in pending_rows)
                 max_dttm = max(r["dttm"] for r in pending_rows)
 
                 # Check existing (loc, dttm, 6 sensor values) in cloud DB.
                 cloud_cursor.execute(
                     f"SELECT loc, dttm, temp, rh, co2, pm25, pm10, tvoc "
-                    f"FROM {cloud_table} WHERE dttm >= %s AND dttm <= %s",
+                    f"FROM {target_table} WHERE dttm >= %s AND dttm <= %s",
                     (min_dttm, max_dttm),
                 )
                 existing_by_key: Dict[Tuple[str, str], List[Tuple[Optional[float], ...]]] = {}
@@ -667,7 +769,7 @@ def sync_pending_to_cloud(
                 succeeded_insert_ids: List[int] = []
                 if to_insert:
                     sql_insert = (
-                        f"INSERT INTO {cloud_table} "
+                        f"INSERT INTO {target_table} "
                         "(loc, dttm, dt, tm, temp, rh, co2, pm25, pm10, tvoc) "
                         "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
                     )
@@ -699,7 +801,7 @@ def sync_pending_to_cloud(
                                 cloud_conn.rollback()
                                 invalid_ids.append(row_id)
                                 _logger.error(
-                                    f"Isolating invalid record id={row_id} "
+                                    f"[ERROR]        Isolating invalid reading id={row_id} "
                                     f"(loc={row_tuple[0]!r}, dttm={row_tuple[1]!r}): {row_exc}"
                                 )
                         if invalid_ids:
@@ -729,10 +831,8 @@ def sync_pending_to_cloud(
             upload_sec = _get_upload_interval_seconds()
             next_sync_dt = now_dt + timedelta(seconds=upload_sec)
             _logger.info(
-                f"[{now_dt:%Y-%m-%d %H:%M:%S} IST] MYSQL OK  {total_inserted} rows "
-                f"(dedup={total_skipped}, pending={remaining_pending}) | "
-                f"next sync: {next_sync_dt:%Y-%m-%d %H:%M:%S} IST "
-                f"(every {int(upload_sec)}s, intervals.upload_seconds)"
+                f"[CLOUD UPLOAD] {total_sent} sent, {total_inserted} inserted into {db_name}.{target_table} "
+                f"(duplicates skipped: {total_skipped}). Pending: {remaining_pending}. Next: {next_sync_dt:%H:%M:%S}"
             )
             return (total_inserted, total_skipped)
 
@@ -757,24 +857,21 @@ def sync_pending_to_cloud(
                 f"{remaining_pending}" if remaining_pending is not None else "unknown"
             )
             now_dt = datetime.now(IST_TZ)
+            target_label = f"{db_name}.{target_table}" if db_name else target_table
             if attempt < attempts and retry_delay > 0:
                 wait_sec = retry_delay * attempt
                 next_retry_dt = now_dt + timedelta(seconds=wait_sec)
                 _logger.error(
-                    f"[{now_dt:%Y-%m-%d %H:%M:%S} IST] MYSQL FAIL attempt {attempt}/{attempts} "
-                    f"({pending_text} pending): {exc!r} | "
-                    f"next retry: {next_retry_dt:%Y-%m-%d %H:%M:%S} IST "
-                    f"(in {wait_sec:.0f}s, retry_delay*attempt)"
+                    f"[ERROR]        Cloud upload to {target_label} failed ({exc}). "
+                    f"{pending_text} pending. Retrying in {wait_sec:.0f}s (at {next_retry_dt:%H:%M:%S})."
                 )
                 time.sleep(wait_sec)
             else:
                 upload_sec = _get_upload_interval_seconds()
                 next_sync_dt = now_dt + timedelta(seconds=upload_sec)
                 _logger.error(
-                    f"[{now_dt:%Y-%m-%d %H:%M:%S} IST] MYSQL FAIL attempt {attempt}/{attempts} "
-                    f"({pending_text} pending): {exc!r} | "
-                    f"next sync: {next_sync_dt:%Y-%m-%d %H:%M:%S} IST "
-                    f"(every {int(upload_sec)}s, intervals.upload_seconds)"
+                    f"[ERROR]        Cloud upload to {target_label} failed ({exc}). "
+                    f"{pending_text} pending in SQLite. Next upload: {next_sync_dt:%H:%M:%S}."
                 )
         finally:
             if cloud_cursor is not None:
@@ -803,10 +900,373 @@ def transfer_and_delete_data(
     local_conn_params: Optional[Dict[str, Any]] = None,
     cloud_conn_params: Optional[Dict[str, Any]] = None,
     local_table_name: str = local_table,
-    cloud_table_name: str = cloud_table,
+    cloud_table_name: Optional[str] = None,
 ) -> Tuple[int, int]:
     """Compatibility wrapper that delegates to sync_pending_to_cloud()."""
-    return sync_pending_to_cloud(cloud_conn_params=cloud_conn_params)
+    return sync_pending_to_cloud(
+        cloud_conn_params=cloud_conn_params,
+        cloud_table_name=cloud_table_name,
+    )
+
+
+def evaluate_alerts(
+    records: Sequence[Dict[str, Any]],
+    thresholds: Optional[Dict[str, float]] = None,
+) -> List[Dict[str, Any]]:
+    """Evaluate collected reading records against thresholds and return alert dicts."""
+    active_thresholds = thresholds if thresholds is not None else get_alert_thresholds()
+    alerts: List[Dict[str, Any]] = []
+    for rec in records:
+        if not isinstance(rec, dict):
+            continue
+        raw_loc = rec.get("aq_name")
+        if raw_loc is None or not str(raw_loc).strip():
+            continue
+        loc = str(raw_loc).strip()
+        dttm, _, _ = normalize_dttm(rec.get("dttm"))
+        params = rec.get("parameters") if isinstance(rec.get("parameters"), dict) else {}
+        for param_name, limit in active_thresholds.items():
+            val = _coerce_sensor_value(params.get(param_name))
+            if val is None:
+                alerts.append(
+                    {
+                        "loc": loc,
+                        "dttm": dttm,
+                        "param_name": str(param_name),
+                        "param_value": None,
+                        "threshold_value": float(limit),
+                        "alert_type": "SENSOR_NULL",
+                        "message": f"{loc}: {param_name} returned NULL (read failed)",
+                    }
+                )
+            elif val > float(limit):
+                alerts.append(
+                    {
+                        "loc": loc,
+                        "dttm": dttm,
+                        "param_name": str(param_name),
+                        "param_value": val,
+                        "threshold_value": float(limit),
+                        "alert_type": "HIGH_THRESHOLD",
+                        "message": f"{loc}: {param_name}={val} exceeded threshold {limit}",
+                    }
+                )
+    return alerts
+
+
+def insert_alerts(
+    alerts: Sequence[Dict[str, Any]],
+    sqlite_path: str = DEFAULT_SQLITE_PATH,
+) -> Optional[int]:
+    """Save a batch of alerts to local SQLite (synced=0). Returns count or None on error."""
+    rows: List[Tuple[Any, ...]] = []
+    for alert in alerts:
+        if not isinstance(alert, dict):
+            continue
+        raw_loc = alert.get("loc")
+        param_name = alert.get("param_name")
+        alert_type = alert.get("alert_type")
+        if not raw_loc or not param_name or not alert_type:
+            continue
+        dttm, _, _ = normalize_dttm(alert.get("dttm"))
+        rows.append(
+            (
+                str(raw_loc).strip(),
+                dttm,
+                str(param_name).strip()[:32],
+                _coerce_sensor_value(alert.get("param_value")),
+                _coerce_sensor_value(alert.get("threshold_value")),
+                str(alert_type).strip()[:64],
+                str(alert.get("message") or "")[:512],
+            )
+        )
+
+    if not rows:
+        return 0
+
+    conn: Optional[sqlite3.Connection] = None
+    try:
+        conn = _connect_sqlite(sqlite_path)
+        conn.executemany(
+            f"""
+            INSERT INTO {local_alerts_table}
+                (loc, dttm, param_name, param_value, threshold_value, alert_type, message, synced)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 0)
+            """,
+            rows,
+        )
+        conn.commit()
+        return len(rows)
+    except sqlite3.Error as exc:
+        if conn is not None:
+            try:
+                conn.rollback()
+            except sqlite3.Error:
+                pass
+        _rate_logger.error(
+            _logger, "sqlite_alert_insert", f"[ERROR]        Failed to save alerts to SQLite: {exc}"
+        )
+        return None
+    finally:
+        if conn is not None:
+            conn.close()
+
+
+def get_pending_alerts_count(sqlite_path: str = DEFAULT_SQLITE_PATH) -> int:
+    """Return number of unsynced alerts waiting in local SQLite."""
+    conn: Optional[sqlite3.Connection] = None
+    try:
+        conn = _connect_sqlite(sqlite_path)
+        row = conn.execute(
+            f"SELECT COUNT(*) AS cnt FROM {local_alerts_table} WHERE synced = 0"
+        ).fetchone()
+        return int(row["cnt"]) if row else 0
+    except sqlite3.Error:
+        return 0
+    finally:
+        if conn is not None:
+            conn.close()
+
+
+def _delete_sqlite_alert_ids(sqlite_conn: sqlite3.Connection, row_ids: Sequence[int]) -> None:
+    """Delete exact SQLite alert row IDs in chunks."""
+    if not row_ids:
+        return
+    for i in range(0, len(row_ids), 450):
+        chunk = list(row_ids[i : i + 450])
+        placeholders = ",".join("?" for _ in chunk)
+        sqlite_conn.execute(
+            f"DELETE FROM {local_alerts_table} WHERE id IN ({placeholders})",
+            chunk,
+        )
+    sqlite_conn.commit()
+
+
+def sync_pending_alerts_to_cloud(
+    cloud_conn_params: Optional[Dict[str, Any]] = None,
+    sqlite_path: str = DEFAULT_SQLITE_PATH,
+    batch_size: int = 500,
+    max_batches: Optional[int] = 10,
+    max_retries: int = 3,
+    retry_delay: float = 2.0,
+    heartbeat_cb: Optional[Callable[[], None]] = None,
+    cloud_alerts_table_name: Optional[str] = None,
+) -> Tuple[int, int]:
+    """Upload unsynced SQLite alerts to cloud MySQL, deleting from SQLite only after commit.
+
+    Returns (inserted_count, duplicate_skipped_count).
+    """
+    sqlite_conn: Optional[sqlite3.Connection] = None
+    cloud_conn = None
+    cloud_cursor = None
+    total_sent = 0
+    total_inserted = 0
+    total_skipped = 0
+    attempts = max(1, int(max_retries))
+    target_table = cloud_alerts_table_name or get_cloud_alerts_table_name()
+    db_name = (cloud_conn_params or {}).get("database")
+
+    for attempt in range(1, attempts + 1):
+        try:
+            if cloud_conn_params is None:
+                cloud_conn_params = get_cloud_conn_params()
+            else:
+                cloud_conn_params = dict(cloud_conn_params)
+                cloud_conn_params.pop("table", None)
+                cloud_conn_params.pop("alerts_table", None)
+            db_name = cloud_conn_params.get("database", "lightbridge_db")
+
+            sqlite_conn = _connect_sqlite(sqlite_path)
+            pending_row = sqlite_conn.execute(
+                f"SELECT COUNT(*) AS cnt FROM {local_alerts_table} WHERE synced = 0"
+            ).fetchone()
+            pending_count = int(pending_row["cnt"]) if pending_row else 0
+
+            if pending_count == 0:
+                _logger.info("[ALERT]        none")
+                return (0, 0)
+
+            cloud_conn = mysql.connector.connect(**cloud_conn_params)
+            cloud_cursor = cloud_conn.cursor()
+            try:
+                cloud_cursor.execute(f"SET time_zone = '{DEFAULT_TIME_ZONE}'")
+            except mysql.connector.Error:
+                pass
+
+            try:
+                cloud_cursor.execute(
+                    f"""
+                    CREATE TABLE IF NOT EXISTS {target_table} (
+                        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                        loc VARCHAR(255) NOT NULL,
+                        dttm DATETIME NOT NULL,
+                        param_name VARCHAR(32) NOT NULL,
+                        param_value DOUBLE NULL,
+                        threshold_value DOUBLE NULL,
+                        alert_type VARCHAR(64) NOT NULL,
+                        message VARCHAR(512) NULL,
+                        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    )
+                    """
+                )
+                cloud_conn.commit()
+            except mysql.connector.Error:
+                pass
+
+            ensure_cloud_index(cloud_cursor, cloud_conn, table_name=target_table)
+
+            batches_processed = 0
+            while max_batches is None or batches_processed < max_batches:
+                pending_rows = sqlite_conn.execute(
+                    f"""
+                    SELECT id, loc, dttm, param_name, param_value, threshold_value, alert_type, message
+                    FROM {local_alerts_table}
+                    WHERE synced = 0
+                    ORDER BY dttm ASC, id ASC
+                    LIMIT ?
+                    """,
+                    (batch_size,),
+                ).fetchall()
+
+                if not pending_rows:
+                    break
+
+                batches_processed += 1
+                total_sent += len(pending_rows)
+                min_dttm = min(r["dttm"] for r in pending_rows)
+                max_dttm = max(r["dttm"] for r in pending_rows)
+
+                cloud_cursor.execute(
+                    f"SELECT loc, dttm, param_name, alert_type "
+                    f"FROM {target_table} WHERE dttm >= %s AND dttm <= %s",
+                    (min_dttm, max_dttm),
+                )
+                existing_keys: Set[Tuple[str, str, str, str]] = {
+                    (str(row[0]), _format_dttm(row[1]), str(row[2]), str(row[3]))
+                    for row in cloud_cursor.fetchall()
+                }
+
+                to_insert: List[Tuple[Any, ...]] = []
+                to_insert_ids: List[int] = []
+                dedup_ids: List[int] = []
+                skipped_count = 0
+
+                for r in pending_rows:
+                    row_id = int(r["id"])
+                    key = (
+                        str(r["loc"]),
+                        _format_dttm(r["dttm"]),
+                        str(r["param_name"]),
+                        str(r["alert_type"]),
+                    )
+                    if key in existing_keys:
+                        skipped_count += 1
+                        dedup_ids.append(row_id)
+                        continue
+                    existing_keys.add(key)
+                    to_insert_ids.append(row_id)
+                    to_insert.append(
+                        (
+                            r["loc"],
+                            r["dttm"],
+                            r["param_name"],
+                            r["param_value"],
+                            r["threshold_value"],
+                            r["alert_type"],
+                            r["message"],
+                        )
+                    )
+
+                inserted_count = 0
+                succeeded_insert_ids: List[int] = []
+                if to_insert:
+                    sql_insert = (
+                        f"INSERT INTO {target_table} "
+                        "(loc, dttm, param_name, param_value, threshold_value, alert_type, message) "
+                        "VALUES (%s, %s, %s, %s, %s, %s, %s)"
+                    )
+                    cloud_cursor.executemany(sql_insert, to_insert)
+                    cloud_conn.commit()
+                    inserted_count = len(to_insert)
+                    succeeded_insert_ids = list(to_insert_ids)
+
+                _delete_sqlite_alert_ids(sqlite_conn, dedup_ids + succeeded_insert_ids)
+                total_inserted += inserted_count
+                total_skipped += skipped_count
+
+                if heartbeat_cb is not None:
+                    heartbeat_cb()
+
+            rem_after = sqlite_conn.execute(
+                f"SELECT COUNT(*) AS cnt FROM {local_alerts_table} WHERE synced = 0"
+            ).fetchone()
+            remaining_pending = int(rem_after["cnt"]) if rem_after else 0
+            now_dt = datetime.now(IST_TZ)
+            upload_sec = _get_upload_interval_seconds()
+            next_sync_dt = now_dt + timedelta(seconds=upload_sec)
+            _logger.info(
+                f"[ALERT]        {total_sent} sent, {total_inserted} inserted into {db_name}.{target_table} "
+                f"(duplicates skipped: {total_skipped}). Pending: {remaining_pending}. Next: {next_sync_dt:%H:%M:%S}"
+            )
+            return (total_inserted, total_skipped)
+
+        except (mysql.connector.Error, sqlite3.Error, ConfigError, OSError) as exc:
+            if cloud_conn is not None:
+                try:
+                    cloud_conn.rollback()
+                except Exception:
+                    pass
+            remaining_pending: Optional[int] = None
+            if sqlite_conn is not None:
+                try:
+                    rem = sqlite_conn.execute(
+                        f"SELECT COUNT(*) AS cnt FROM {local_alerts_table} WHERE synced = 0"
+                    ).fetchone()
+                    if rem is not None:
+                        remaining_pending = int(rem["cnt"])
+                except sqlite3.Error:
+                    pass
+            pending_text = (
+                f"{remaining_pending}" if remaining_pending is not None else "unknown"
+            )
+            now_dt = datetime.now(IST_TZ)
+            target_label = f"{db_name}.{target_table}" if db_name else target_table
+            if attempt < attempts and retry_delay > 0:
+                wait_sec = retry_delay * attempt
+                next_retry_dt = now_dt + timedelta(seconds=wait_sec)
+                _logger.error(
+                    f"[ERROR]        Alert upload to {target_label} failed ({exc}). "
+                    f"{pending_text} pending. Retrying in {wait_sec:.0f}s (at {next_retry_dt:%H:%M:%S})."
+                )
+                time.sleep(wait_sec)
+            else:
+                upload_sec = _get_upload_interval_seconds()
+                next_sync_dt = now_dt + timedelta(seconds=upload_sec)
+                _logger.error(
+                    f"[ERROR]        Alert upload to {target_label} failed ({exc}). "
+                    f"{pending_text} pending in SQLite. Next upload: {next_sync_dt:%H:%M:%S}."
+                )
+        finally:
+            if cloud_cursor is not None:
+                try:
+                    cloud_cursor.close()
+                except Exception:
+                    pass
+                cloud_cursor = None
+            if cloud_conn is not None:
+                try:
+                    cloud_conn.close()
+                except Exception:
+                    pass
+                cloud_conn = None
+            if sqlite_conn is not None:
+                try:
+                    sqlite_conn.close()
+                except Exception:
+                    pass
+                sqlite_conn = None
+
+    return (total_inserted, total_skipped)
 
 
 def migrate_from_local_mysql(

@@ -74,20 +74,24 @@ def setup_logging(
     os.makedirs(os.path.dirname(log_file), exist_ok=True)
     root_logger.setLevel(level)
 
-    formatter = logging.Formatter(
+    file_formatter = logging.Formatter(
         "%(asctime)s | %(levelname)s | %(name)s | %(controller)s | %(message)s",
         datefmt="%Y-%m-%d %H:%M:%S",
+    )
+    console_formatter = logging.Formatter(
+        "%(asctime)s %(message)s",
+        datefmt="%H:%M:%S",
     )
     default_filter = _ControllerDefaultFilter()
 
     file_handler = RotatingFileHandler(
         log_file, maxBytes=max_bytes, backupCount=backup_count, encoding="utf-8"
     )
-    file_handler.setFormatter(formatter)
+    file_handler.setFormatter(file_formatter)
     file_handler.addFilter(default_filter)
 
     console_handler = logging.StreamHandler()
-    console_handler.setFormatter(formatter)
+    console_handler.setFormatter(console_formatter)
     console_handler.addFilter(default_filter)
 
     root_logger.addHandler(file_handler)

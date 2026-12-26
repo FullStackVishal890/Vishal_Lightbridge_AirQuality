@@ -65,16 +65,20 @@ def on_connect(
 ) -> None:
     """Subscribe to command topics on successful broker connection."""
     global _is_connected
+    details = gvl.mqtt_broker_details
+    host = details["server_url"]
+    port = int(details["port"])
     if _is_rc_success(rc):
         _is_connected = True
-        _rate_logger.clear(_logger, "mqtt_connect", recovery_message="MQTT connected.")
+        _rate_logger.clear(_logger, "mqtt_connect")
+        _logger.info(f"[MQTT]         Connected to {host}:{port}")
         client.subscribe("lightbridgeAirQuality-ask", 1)
     else:
         _is_connected = False
         _rate_logger.error(
             _logger,
             "mqtt_connect",
-            f"MQTT connection refused with rc={rc}",
+            f"[ERROR]        MQTT connection refused by {host}:{port} (rc={rc}). Retrying automatically.",
         )
 
 
@@ -93,8 +97,10 @@ def on_disconnect(
         _rate_logger.error(
             _logger,
             "mqtt_disconnect",
-            f"Unexpected MQTT disconnect (rc={reason}); paho loop will auto-reconnect.",
+            f"[ERROR]        MQTT disconnected (rc={reason}). Reconnecting automatically.",
         )
+    else:
+        _logger.info("[MQTT]         Disconnected from broker.")
 
 
 def on_message(client: Any, obj: Any, msg: Any) -> None:
@@ -121,7 +127,7 @@ def on_subscribe(
     client: Any, obj: Any, mid: int, granted_qos: Any, properties: Any = None
 ) -> None:
     """Log topic subscription confirmation."""
-    _logger.info(f"MQTT subscribed (mid={mid}, qos={granted_qos})")
+    _logger.debug(f"[MQTT]         Subscribed (mid={mid}, qos={granted_qos})")
 
 
 mqttc = _create_mqtt_client()
@@ -158,13 +164,14 @@ def connect() -> bool:
         if not _loop_started:
             mqttc.loop_start()
             _loop_started = True
-        _logger.info(f"MQTT connect initiated to {host}:{port}")
+        _logger.info(f"[MQTT]         Connecting to {host}:{port}...")
         return True
     except Exception as exc:
+        retry_sec = int(gvl.config.get("intervals", {}).get("mqtt_retry_seconds", 30))
         _rate_logger.error(
             _logger,
             "mqtt_connect",
-            f"Unable to connect to MQTT broker {host}:{port}: {exc}",
+            f"[ERROR]        MQTT connect to {host}:{port} failed ({exc}). Retrying in {retry_sec}s.",
         )
         return False
 

@@ -100,6 +100,12 @@ def load_config(config_path: Optional[str] = None) -> Dict[str, Any]:
         {"host": str, "user": str, "password": str, "database": str},
         errors,
     )
+    if isinstance(data.get("database"), dict):
+        for opt_key in ("table", "alerts_table"):
+            if opt_key in data["database"]:
+                val = data["database"][opt_key]
+                if not isinstance(val, str) or not val.strip():
+                    errors.append(f"invalid or empty 'database.{opt_key}'")
     _validate_keys(
         data,
         "mqtt",

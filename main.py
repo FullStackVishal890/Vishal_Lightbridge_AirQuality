@@ -1,5 +1,6 @@
 """Main worker loop for Lightbridge Air Quality monitoring."""
 
+import argparse
 from datetime import datetime, timedelta
 import json
 import os
@@ -41,8 +42,16 @@ def _handle_signal(signum: int, frame: Any) -> None:
 
 
 def _format_next_time(base_dt: datetime, interval_seconds: float) -> str:
-    """Return expected next update timestamp in IST formatted as YYYY-MM-DD HH:MM:SS."""
-    return (base_dt + timedelta(seconds=interval_seconds)).strftime("%Y-%m-%d %H:%M:%S")
+    """Return expected next update timestamp in IST formatted as HH:MM:SS."""
+    return (base_dt + timedelta(seconds=interval_seconds)).strftime("%H:%M:%S")
+
+
+def _format_minutes(seconds: float) -> str:
+    """Format an interval in seconds as minutes (e.g. '10 min', '30 min')."""
+    mins = seconds / 60.0
+    if mins == int(mins):
+        return f"{int(mins)} min"
+    return f"{mins:.1f} min"
 
 
 def write_heartbeat(heartbeat_path: str = HEARTBEAT_FILE) -> None:
@@ -169,9 +178,16 @@ class CloudSyncWorker:
                     max_retries=self.max_retries,
                     retry_delay=self.retry_delay,
                 )
+                db.sync_pending_alerts_to_cloud(
+                    sqlite_path=self.sqlite_path,
+                    batch_size=self.batch_size,
+                    max_batches=self.max_batches,
+                    max_retries=self.max_retries,
+                    retry_delay=self.retry_delay,
+                )
             except Exception as exc:
                 _rate_logger.error(
-                    _logger, "cloud_sync_worker", f"Unexpected error in cloud sync worker: {exc}"
+                    _logger, "cloud_sync_worker", f"[ERROR]        Cloud sync worker failed ({exc})."
                 )
 
 
@@ -216,32 +232,43 @@ def run_cycle(
 
         if due_read:
             records = build_local_records([p for _, p in all_payloads])
+            total_controllers = sum(
+                len(dt.get("controllers", [])) for dt in gvl.parameter_list
+            )
+            received_dt = datetime.now(db.IST_TZ)
+            next_read_str = _format_next_time(received_dt, read_interval)
+            _logger.info(
+                f"[PLC READ]     {len(records)} readings from {total_controllers} controllers. Next: {next_read_str}"
+            )
+
             saved = db.insert_records(records, sqlite_path=sqlite_path)
             if saved is None:
-                _logger.warning("Initial SQLite write failed; retrying batch immediately...")
+                _logger.warning("[ERROR]        Initial SQLite write failed; retrying immediately.")
                 saved = db.insert_records(records, sqlite_path=sqlite_path)
 
             if saved is not None:
                 last_read_time = now
-                received_dt = datetime.now(db.IST_TZ)
-                received_str = received_dt.strftime("%Y-%m-%d %H:%M:%S")
-                next_read_str = _format_next_time(received_dt, read_interval)
                 _logger.info(
-                    f"[{received_str} IST] RECEIVED  PLC ({len(records)} rows) | "
-                    f"next expected: {next_read_str} IST "
-                    f"(every {int(read_interval)}s, intervals.reading_seconds)"
+                    f"[LOCAL SAVE]   {saved} readings saved locally. Next: {next_read_str}"
                 )
-                _logger.info(
-                    f"[{received_str} IST] LOCAL OK  {saved} rows | "
-                    f"next save: {next_read_str} IST "
-                    f"(every {int(read_interval)}s, intervals.reading_seconds)"
-                )
+                alerts = db.evaluate_alerts(records)
+                if alerts:
+                    saved_alerts = db.insert_alerts(alerts, sqlite_path=sqlite_path)
+                    if saved_alerts is not None:
+                        _logger.info(
+                            f"[ALERT]        {len(alerts)} alert(s) triggered, {saved_alerts} saved locally."
+                        )
+                    else:
+                        _logger.error(
+                            f"[ERROR]        {len(alerts)} alert(s) triggered but SQLite save failed."
+                        )
+                else:
+                    _logger.info("[ALERT]        none")
             else:
                 _rate_logger.error(
                     _logger,
                     "sqlite_save_failed",
-                    f"Failed to save {len(records)} reading(s) to local SQLite; "
-                    "not updating last_read_time and buffering for retry (unsaved data will be lost on restart).",
+                    f"[ERROR]        SQLite save failed for {len(records)} reading(s); buffering for retry in {int(LOOP_SLEEP_SECONDS)}s.",
                 )
                 if pending_retry_records is not None and records:
                     pending_retry_records.extend(records)
@@ -252,33 +279,26 @@ def run_cycle(
             for device_type, data_sendable in all_payloads:
                 topic = device_type["mqtt_topic"]
                 if mqtt.publish(topic, json.dumps(data_sendable)):
-                    mqtt_dt = datetime.now(db.IST_TZ)
-                    mqtt_str = mqtt_dt.strftime("%Y-%m-%d %H:%M:%S")
-                    _logger.info(
-                        f"[{mqtt_str} IST] RECEIVED  MQTT send-data -> '{topic}' | "
-                        "next expected: unknown (external MQTT event on 'lightbridgeAirQuality-ask')"
-                    )
+                    _logger.info(f"[MQTT]         Published on-demand data to '{topic}'.")
                 else:
                     _rate_logger.error(
                         _logger,
                         f"mqtt_pub:{topic}",
-                        f"Failed to publish on-demand MQTT payload to '{topic}' (broker may be disconnected).",
+                        f"[ERROR]        MQTT publish to '{topic}' failed (broker disconnected). Retrying on next request.",
                     )
             mqtt.send_data_event.clear()
             gvl.sendMqttData = False
 
     if (now - last_sync_time) >= sync_interval:
-        sync_dt = datetime.now(db.IST_TZ)
-        sync_str = sync_dt.strftime("%Y-%m-%d %H:%M:%S")
-        next_sync_str = _format_next_time(sync_dt, sync_interval)
-        _logger.info(
-            f"[{sync_str} IST] SYNC TRIG | next sync: {next_sync_str} IST "
-            f"(every {int(sync_interval)}s, intervals.upload_seconds)"
-        )
         if sync_worker is not None:
             sync_worker.trigger()
         else:
             db.sync_pending_to_cloud(
+                sqlite_path=sqlite_path,
+                max_batches=10,
+                max_retries=3,
+            )
+            db.sync_pending_alerts_to_cloud(
                 sqlite_path=sqlite_path,
                 max_batches=10,
                 max_retries=3,
@@ -293,20 +313,62 @@ def run_cycle(
     return last_read_time, last_sync_time, last_mqtt_retry
 
 
-def main() -> int:
+def run_test_alert(sqlite_path: Optional[str] = None) -> int:
+    """Safely inject one simulated alert into SQLite and upload to MySQL without touching any PLC."""
+    target_sqlite = sqlite_path or db.get_sqlite_path()
+    cloud_params = db.get_cloud_conn_params()
+    alerts_table = db.get_cloud_alerts_table_name()
+    thresholds = db.get_alert_thresholds()
+    temp_limit = float(thresholds.get("temp", 30.0))
+    simulated_record = {
+        "aq_name": "TEST-SENSOR",
+        "dttm": db.now_ist_str(),
+        "parameters": {
+            "temp": round(temp_limit + 5.0, 2),
+            "rh": 45.0,
+            "co2": 450.0,
+            "pm25": 10.0,
+            "pm10": 15.0,
+            "tvoc": 0.2,
+        },
+    }
+    alerts = db.evaluate_alerts([simulated_record], thresholds=thresholds)
+    for a in alerts:
+        a["message"] = f"TEST ALERT (no PLC write): {a['message']}"
+
+    saved = db.insert_alerts(alerts, sqlite_path=target_sqlite)
+    if saved is None:
+        _logger.error("[ERROR]        Test alert SQLite save failed.")
+        return 1
+    _logger.info(
+        f"[ALERT]        Test alert generated ({saved} saved locally) for {cloud_params.get('database')}.{alerts_table}."
+    )
+    db.sync_pending_alerts_to_cloud(sqlite_path=target_sqlite, max_retries=1)
+    return 0
+
+
+def main(argv: Optional[List[str]] = None) -> int:
     """Entry point for the Lightbridge Air Quality worker."""
+    parser = argparse.ArgumentParser(description="Lightbridge Air Quality worker")
+    parser.add_argument(
+        "--test-alert",
+        action="store_true",
+        help="Safely create and upload one simulated alert without reading or writing any PLC.",
+    )
+    args = parser.parse_args(argv)
+    if args.test_alert:
+        return run_test_alert()
+
     lock = SingleInstanceLock("LightbridgeAirQualityWorker")
     if not lock.acquire():
         if lock.last_error not in (None, 0, 183):
             _logger.error(
-                f"Failed to acquire single-instance lock (Windows error {lock.last_error})."
+                f"[ERROR]        Failed to acquire single-instance lock (Windows error {lock.last_error})."
             )
         else:
             pid_info = f" (PID={lock.owner_pid})" if lock.owner_pid else ""
             _logger.error(
-                f"Another instance of Lightbridge Air Quality worker is already running{pid_info} "
-                "(stop the existing 'LightbridgeAirQualitySupervisor' scheduled task or "
-                "existing python process running main.py/supervisor.py before starting a new one)."
+                f"[ERROR]        Another worker instance is already running{pid_info}."
             )
         return 1
 
@@ -315,7 +377,14 @@ def main() -> int:
 
     sync_worker: Optional[CloudSyncWorker] = None
     try:
-        _logger.info("Starting Lightbridge Air Quality worker...")
+        cloud_params = db.get_cloud_conn_params()
+        readings_table = db.get_cloud_table_name()
+        alerts_table = db.get_cloud_alerts_table_name()
+        _logger.info(
+            f"[STARTUP]      DB={cloud_params.get('host')} | database={cloud_params.get('database')} | "
+            f"readings_table={readings_table} | alerts_table={alerts_table} | "
+            f"read={_format_minutes(READ_INTERVAL_SECONDS)} | upload={_format_minutes(CLOUD_SYNC_INTERVAL_SECONDS)}"
+        )
         write_heartbeat()
         plc.check_controller_availability(heartbeat_cb=write_heartbeat)
         write_heartbeat()
@@ -330,11 +399,6 @@ def main() -> int:
         last_sync_time = time.monotonic() - CLOUD_SYNC_INTERVAL_SECONDS
         last_mqtt_retry = time.monotonic()
         pending_retry_records: List[Dict[str, Any]] = []
-        _logger.info(
-            f"Timing configuration: reading_seconds={int(READ_INTERVAL_SECONDS)}s, "
-            f"upload_seconds={int(CLOUD_SYNC_INTERVAL_SECONDS)}s, "
-            f"mqtt_retry_seconds={int(MQTT_RETRY_INTERVAL_SECONDS)}s."
-        )
 
         while _running:
             try:
@@ -350,7 +414,7 @@ def main() -> int:
                 )
             except Exception as exc:
                 _rate_logger.error(
-                    _logger, "main_loop", f"Unexpected error in main loop: {exc}"
+                    _logger, "main_loop", f"[ERROR]        Main loop error ({exc}). Retrying in {int(LOOP_SLEEP_SECONDS)}s."
                 )
             mqtt.send_data_event.wait(timeout=LOOP_SLEEP_SECONDS)
     finally:
@@ -358,7 +422,7 @@ def main() -> int:
             sync_worker.stop()
         mqtt.disconnect()
         lock.release()
-        _logger.info("Lightbridge Air Quality worker stopped.")
+        _logger.info("[SHUTDOWN]     Lightbridge Air Quality worker stopped.")
 
     return 0
 

@@ -3,7 +3,9 @@
     "host": "claypot-db-instance.ci3ywfy1btrn.ap-south-1.rds.amazonaws.com",
     "user": "claypot_db_user",
     "password": "Claypot#2202$",
-    "database": "lightbridge_db"
+    "database": "lightbridge_db",
+    "table": "test_lightbridge_air_quality",
+    "alerts_table": "test_lightbridge_air_quality_alert"
   },
   "mqtt": {
     "server_url": "mqtt://fortuitous-optician.cloudmqtt.com",
@@ -67,6 +69,16 @@
     "user": "claypot_db_user",
     "password": "Claypot#2202$",
     "database": "lightbridge_db",
-    "table": "test_lightbridge_air_quality"
+    "table": "test_lightbridge_air_quality",
+    "alerts_table": "test_lightbridge_air_quality_alert"
+  },
+  "alerts": {
+    "thresholds": {
+      "temp": 30.0,
+      "co2": 1000.0,
+      "pm25": 35.0,
+      "pm10": 50.0,
+      "tvoc": 1.0
+    }
   }
 }
