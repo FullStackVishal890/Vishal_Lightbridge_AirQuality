@@ -1,15 +1,15 @@
 {
   "database": {
-    "host": "claypot-db-instance.ci3ywfy1btrn.ap-south-1.rds.amazonaws.com",
-    "user": "claypot_db_user",
-    "password": "Claypot#2202$",
+    "host": "CHANGE_ME",
+    "user": "CHANGE_ME",
+    "password": "CHANGE_ME",
     "database": "lightbridge_db"
   },
   "mqtt": {
-    "server_url": "mqtt://fortuitous-optician.cloudmqtt.com",
+    "server_url": "CHANGE_ME",
     "port": 1883,
-    "user": "geopcxoy",
-    "pass": "osn07Rx4Eu-C",
+    "user": "CHANGE_ME",
+    "pass": "CHANGE_ME",
     "use_tls": false
   },
   "plc": {
@@ -18,23 +18,23 @@
     "controllers": [
       {
         "controller_name": "CRISIL-AQI-GROUND-FLOOR-CX",
-        "controller_net_id": "192.168.20.52.1.1"
+        "controller_net_id": "CHANGE_ME"
       },
       {
         "controller_name": "GROUND-FLOOR-NON-CRISIL-CX",
-        "controller_net_id": "192.168.20.63.1.1"
+        "controller_net_id": "CHANGE_ME"
       },
       {
         "controller_name": "2ND-FLOOR-AQI-CX",
-        "controller_net_id": "192.168.20.66.1.1"
+        "controller_net_id": "CHANGE_ME"
       },
       {
         "controller_name": "3RD-FLOOR-AQI-PLC-CX",
-        "controller_net_id": "192.168.20.67.1.1"
+        "controller_net_id": "CHANGE_ME"
       },
       {
         "controller_name": "10THFLR-CRISIL-PLC",
-        "controller_net_id": "192.168.20.51.1.1"
+        "controller_net_id": "CHANGE_ME"
       }
     ]
   },
@@ -63,9 +63,9 @@
     "database": "lightbridge_db"
   },
   "aws_sync_database": {
-    "host": "claypot-db-instance.ci3ywfy1btrn.ap-south-1.rds.amazonaws.com",
-    "user": "claypot_db_user",
-    "password": "Claypot#2202$",
+    "host": "CHANGE_ME",
+    "user": "CHANGE_ME",
+    "password": "CHANGE_ME",
     "database": "lightbridge_db",
     "table": "test_lightbridge_air_quality"
   }
