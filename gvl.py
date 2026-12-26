@@ -3,7 +3,7 @@
 from typing import Any, Dict, List, Optional, Tuple
 import pyads
 
-from config_loader import ConfigError, load_config
+from config_loader import ConfigError, load_config, resolve_config_path
 from logger_setup import get_logger
 
 _logger = get_logger("gvl")
@@ -31,7 +31,7 @@ control_net_id: Optional[str] = _plc_cfg.get("control_net_id") or None
 # ============================================================
 
 mqtt_broker_details = config["mqtt"]
-_logger.info("Configuration loaded successfully")
+_logger.info(f"Configuration loaded successfully from {resolve_config_path()}")
 
 _SENSOR_SPECS: Tuple[Tuple[str, str], ...] = (
     ("temp", "temp"),

@@ -2,30 +2,19 @@
 
 import json
 import os
-import queue
 import ssl
 import threading
-import time
-from typing import Any, Optional, Tuple
+from typing import Any
 import paho.mqtt.client as mqtt
 
 import gvl
 from logger_setup import RateLimitedLogger, get_logger
-import plc
 
 _logger = get_logger("mqtt")
 _rate_logger = RateLimitedLogger()
 
-COMMAND_QUEUE_MAXSIZE = 32
-COMMAND_STALE_SECONDS = 30.0
-
 send_data_event = threading.Event()
 _state_lock = threading.Lock()
-_command_queue: "queue.Queue[Tuple[float, str, str]]" = queue.Queue(
-    maxsize=COMMAND_QUEUE_MAXSIZE
-)
-_worker_stop_event = threading.Event()
-_worker_thread: Optional[threading.Thread] = None
 
 _is_connected = False
 _tls_configured = False
@@ -40,97 +29,8 @@ def _create_mqtt_client() -> mqtt.Client:
     return mqtt.Client(client_id=client_id)
 
 
-def _execute_command(topic: str, clean_payload: str) -> None:
-    """Execute a queued PLC control command on the dedicated worker thread."""
-    try:
-        if topic == "octopus-fan-command":
-            normalized = clean_payload.replace("'", '"')
-            obj = json.loads(normalized)
-            mode = obj["mode"]
-            command = obj["command"]
-            with _state_lock:
-                gvl.fan_mode = mode
-            if mode == 1:
-                plc.toggle_fan(command)
-
-        elif topic == "quantumPeripheralLightsCommand":
-            if clean_payload == "setLightingManual":
-                plc.setLightingAuto(False)
-            elif clean_payload == "setLightingAuto":
-                plc.setLightingAuto(True)
-            elif clean_payload == "group15On":
-                plc.startLightGroup(15)
-            elif clean_payload == "group15Off":
-                plc.stopLightGroup(15)
-            elif clean_payload == "group16On":
-                plc.startLightGroup(16)
-            elif clean_payload == "group16Off":
-                plc.stopLightGroup(16)
-            elif clean_payload == "group17On":
-                plc.startLightGroup(17)
-            elif clean_payload == "group17Off":
-                plc.stopLightGroup(17)
-    except (json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
-        _rate_logger.error(
-            _logger,
-            f"bad_payload:{topic}",
-            f"Invalid MQTT payload on '{topic}': {exc}",
-        )
-    except Exception as exc:
-        _rate_logger.error(
-            _logger,
-            f"handle:{topic}",
-            f"Error handling MQTT command on '{topic}': {exc}",
-        )
-
-
-def _command_worker_loop() -> None:
-    """Drain the bounded command queue and drop stale commands."""
-    while not _worker_stop_event.is_set():
-        try:
-            enqueued_at, topic, clean_payload = _command_queue.get(timeout=0.5)
-        except queue.Empty:
-            continue
-        try:
-            age = time.monotonic() - enqueued_at
-            if age > COMMAND_STALE_SECONDS:
-                _logger.warning(
-                    f"Dropping stale MQTT command on '{topic}' (age={age:.1f}s > {COMMAND_STALE_SECONDS}s)."
-                )
-            else:
-                _execute_command(topic, clean_payload)
-        finally:
-            _command_queue.task_done()
-
-
-def start_command_worker() -> None:
-    """Start the dedicated MQTT command worker thread if not already running."""
-    global _worker_thread
-    with _state_lock:
-        if _worker_thread is not None and _worker_thread.is_alive():
-            return
-        _worker_stop_event.clear()
-        _worker_thread = threading.Thread(
-            target=_command_worker_loop,
-            name="mqtt-command-worker",
-            daemon=True,
-        )
-        _worker_thread.start()
-
-
-def stop_command_worker(timeout: float = 2.0) -> None:
-    """Signal the MQTT command worker thread to stop and wait briefly."""
-    global _worker_thread
-    _worker_stop_event.set()
-    with _state_lock:
-        t = _worker_thread
-        _worker_thread = None
-    if t is not None and t.is_alive():
-        t.join(timeout=timeout)
-
-
 def handle_message(topic: str, payload: str) -> None:
-    """Dispatch incoming MQTT command messages without blocking the network thread."""
+    """Handle incoming read-only MQTT messages without blocking the network thread."""
     try:
         clean_payload = payload.strip()
         if topic == "lightbridgeAirQuality-ask":
@@ -139,30 +39,12 @@ def handle_message(topic: str, payload: str) -> None:
                 with _state_lock:
                     gvl.sendMqttData = True
                 send_data_event.set()
-
-        elif topic in ("octopus-fan-command", "quantumPeripheralLightsCommand"):
-            if topic == "octopus-fan-command":
-                # Validate JSON eagerly so malformed payloads are logged without queueing.
-                normalized = clean_payload.replace("'", '"')
-                obj = json.loads(normalized)
-                if "mode" not in obj or (obj["mode"] == 1 and "command" not in obj):
-                    raise KeyError("missing 'mode' or 'command'")
-
-            start_command_worker()
-            try:
-                _command_queue.put_nowait((time.monotonic(), topic, clean_payload))
-            except queue.Full:
-                _rate_logger.error(
-                    _logger,
-                    "mqtt_queue_full",
-                    f"MQTT command queue full (maxsize={COMMAND_QUEUE_MAXSIZE}); dropping '{topic}' command.",
-                )
-    except (json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
-        _rate_logger.error(
-            _logger,
-            f"bad_payload:{topic}",
-            f"Invalid MQTT payload on '{topic}': {exc}",
-        )
+        else:
+            _rate_logger.error(
+                _logger,
+                f"ignored_topic:{topic}",
+                f"Ignoring unsupported/disabled MQTT topic '{topic}' (read-only mode).",
+            )
     except Exception as exc:
         _rate_logger.error(
             _logger,
@@ -187,8 +69,6 @@ def on_connect(
         _is_connected = True
         _rate_logger.clear(_logger, "mqtt_connect", recovery_message="MQTT connected.")
         client.subscribe("lightbridgeAirQuality-ask", 1)
-        client.subscribe("quantumPeripheralLightsCommand", 1)
-        client.subscribe("octopus-fan-command", 1)
     else:
         _is_connected = False
         _rate_logger.error(
@@ -272,7 +152,6 @@ def connect() -> bool:
     port = int(details["port"])
 
     try:
-        start_command_worker()
         _configure_client_security()
         mqttc.reconnect_delay_set(min_delay=5, max_delay=60)
         mqttc.connect_async(host, port, keepalive=60)
@@ -291,9 +170,7 @@ def connect() -> bool:
 
 
 def ensure_connected() -> bool:
-    """Ensure MQTT client is connected (and command worker alive) or auto-reconnecting."""
-    if _loop_started:
-        start_command_worker()
+    """Ensure MQTT client is connected or auto-reconnecting."""
     if _is_connected:
         return True
     if _loop_started:
@@ -331,7 +208,7 @@ def publish(topic: str, message: str, qos: int = 1) -> bool:
 
 
 def disconnect() -> None:
-    """Cleanly stop MQTT loop, command worker, and disconnect."""
+    """Cleanly stop MQTT loop and disconnect."""
     global _loop_started, _is_connected
     try:
         if _loop_started:
@@ -341,4 +218,3 @@ def disconnect() -> None:
         _is_connected = False
     except Exception:
         pass
-    stop_command_worker()

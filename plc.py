@@ -3,7 +3,7 @@
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
 import math
-import threading
+import time
 from typing import Any, Callable, Dict, List, Optional
 import pyads
 
@@ -12,8 +12,8 @@ from logger_setup import RateLimitedLogger, get_logger
 
 _logger = get_logger("plc")
 _rate_logger = RateLimitedLogger()
-_fan_lock = threading.Lock()
 DEFAULT_ADS_TIMEOUT_MS = 5000
+DEFAULT_CONTROLLER_TIME_LIMIT_SECONDS = 30.0
 IST_TZ = timezone(timedelta(hours=5, minutes=30))
 
 
@@ -109,22 +109,46 @@ def check_controller_availability(
     return results
 
 
+def _is_unreachable_or_timeout_error(exc: Exception) -> bool:
+    """Return True if an ADS/OS exception indicates the controller timed out or is unreachable."""
+    if isinstance(exc, (TimeoutError, ConnectionError, OSError)):
+        return True
+    msg = str(exc).lower()
+    return any(
+        token in msg
+        for token in (
+            "timeout",
+            "timed out",
+            "target machine",
+            "not open",
+            "connection",
+            "unreachable",
+            "host is down",
+            "port not open",
+            "ads error 1861",
+            "ads error 1796",
+        )
+    )
+
+
 def read_controller_items(
     controller: Dict[str, Any],
     port: Optional[int] = None,
+    max_seconds: float = DEFAULT_CONTROLLER_TIME_LIMIT_SECONDS,
 ) -> List[Dict[str, Any]]:
-    """Read all items and parameters for a single PLC controller.
+    """Read all items and parameters for a single PLC controller within a time budget.
 
     Opens and closes the pyads connection cleanly.
-    If a single sensor read fails, stores None (SQL NULL) and continues.
-    If the controller itself cannot be opened, logs and returns an empty list
-    so other controllers are unaffected.
+    If a single sensor read fails with a non-connection error, stores None and continues.
+    If the controller is unreachable, times out, or exceeds max_seconds, stops reading
+    that controller immediately so healthy controllers are unaffected.
     """
     net_id = controller["controller_net_id"]
     label = controller.get("controller_name", net_id)
     target_port = port if port is not None else gvl.controller_port
     items_out: List[Dict[str, Any]] = []
     plc_obj: Optional[pyads.Connection] = None
+    start_time = time.monotonic()
 
     try:
         plc_obj = pyads.Connection(net_id, target_port)
@@ -168,7 +192,11 @@ def read_controller_items(
                     controller=label,
                 )
 
+        aborted = False
+        consecutive_comm_errors = 0
         for item in controller.get("items", []):
+            if aborted:
+                break
             mqtt_item_data: Dict[str, Any] = {
                 "aq_id": item["id"],
                 "aq_name": item["name"],
@@ -186,6 +214,7 @@ def read_controller_items(
                     raw_val = batch_values[full_var_name]
                     sanitized = _sanitize_sensor_value(raw_val)
                     if sanitized is not None:
+                        consecutive_comm_errors = 0
                         mqtt_item_data["parameters"][mqtt_var] = sanitized
                         _rate_logger.clear(
                             _logger,
@@ -202,6 +231,16 @@ def read_controller_items(
                         controller=label,
                     )
 
+                if (time.monotonic() - start_time) >= max_seconds:
+                    _rate_logger.error(
+                        _logger,
+                        f"budget:{net_id}",
+                        f"Controller {net_id} exceeded {max_seconds:.1f}s read budget; stopping further reads.",
+                        controller=label,
+                    )
+                    aborted = True
+                    break
+
                 try:
                     value = plc_obj.read_by_name(
                         full_var_name, param["PLCVariableDataType"]
@@ -209,6 +248,7 @@ def read_controller_items(
                     sanitized = _sanitize_sensor_value(value)
                     mqtt_item_data["parameters"][mqtt_var] = sanitized
                     if sanitized is not None:
+                        consecutive_comm_errors = 0
                         _rate_logger.clear(
                             _logger,
                             f"read:{net_id}:{plc_var}",
@@ -229,6 +269,19 @@ def read_controller_items(
                         f"Error reading {full_var_name}: {exc}",
                         controller=label,
                     )
+                    if _is_unreachable_or_timeout_error(exc):
+                        consecutive_comm_errors += 1
+                        if consecutive_comm_errors >= 2:
+                            _rate_logger.error(
+                                _logger,
+                                f"abort:{net_id}",
+                                f"Stopping reads for unreachable/timed-out controller {net_id}.",
+                                controller=label,
+                            )
+                            aborted = True
+                            break
+                    else:
+                        consecutive_comm_errors = 0
 
             mqtt_item_data["dttm"] = datetime.now(IST_TZ).strftime("%Y-%m-%d %H:%M:%S")
             # Do not store a completely failed sensor item (all values None) as a reading.
@@ -251,12 +304,19 @@ def read_all_controllers(
     controllers: List[Dict[str, Any]],
     port: Optional[int] = None,
     heartbeat_cb: Optional[Callable[[], None]] = None,
+    max_seconds_per_controller: float = DEFAULT_CONTROLLER_TIME_LIMIT_SECONDS,
 ) -> List[Dict[str, Any]]:
     """Poll multiple controllers in parallel while preserving controller order."""
     if not controllers:
         return []
     if len(controllers) == 1:
-        items = read_controller_items(controllers[0], port=port)
+        items = (
+            read_controller_items(controllers[0], port=port)
+            if max_seconds_per_controller == DEFAULT_CONTROLLER_TIME_LIMIT_SECONDS
+            else read_controller_items(
+                controllers[0], port=port, max_seconds=max_seconds_per_controller
+            )
+        )
         if heartbeat_cb is not None:
             heartbeat_cb()
         return items
@@ -264,7 +324,13 @@ def read_all_controllers(
     ordered_results: List[Optional[List[Dict[str, Any]]]] = [None] * len(controllers)
     with ThreadPoolExecutor(max_workers=min(len(controllers), 5)) as executor:
         future_to_idx = {
-            executor.submit(read_controller_items, ctrl, port): idx
+            (
+                executor.submit(read_controller_items, ctrl, port)
+                if max_seconds_per_controller == DEFAULT_CONTROLLER_TIME_LIMIT_SECONDS
+                else executor.submit(
+                    read_controller_items, ctrl, port, max_seconds_per_controller
+                )
+            ): idx
             for idx, ctrl in enumerate(controllers)
         }
         for fut in as_completed(future_to_idx):
@@ -289,72 +355,3 @@ def read_all_controllers(
         if chunk:
             items_out.extend(chunk)
     return items_out
-
-
-def _get_default_control_net_id() -> Optional[str]:
-    """Return configured control_net_id, falling back to the first configured controller."""
-    configured = getattr(gvl, "control_net_id", None)
-    if configured:
-        return str(configured)
-    for device_type in gvl.parameter_list:
-        controllers = device_type.get("controllers", [])
-        if controllers:
-            return controllers[0]["controller_net_id"]
-    return None
-
-
-def _write_plc_bool(var_name: str, value: bool, net_id: Optional[str] = None) -> bool:
-    """Open PLC connection, write a BOOL variable, and close cleanly."""
-    target_net_id = net_id or _get_default_control_net_id()
-    if not target_net_id:
-        _logger.error(f"Cannot write {var_name}: no controller configured.")
-        return False
-
-    plc_obj: Optional[pyads.Connection] = None
-    try:
-        plc_obj = pyads.Connection(target_net_id, gvl.controller_port)
-        plc_obj.open()
-        _set_ads_timeout(plc_obj)
-        plc_obj.write_by_name(var_name, bool(value), pyads.PLCTYPE_BOOL)
-        _logger.info(
-            f"Wrote {var_name} = {bool(value)}",
-            extra={"controller": target_net_id},
-        )
-        return True
-    except Exception as exc:
-        _rate_logger.error(
-            _logger,
-            f"write:{target_net_id}:{var_name}",
-            f"Failed to write {var_name}: {exc}",
-            controller=target_net_id,
-        )
-        return False
-    finally:
-        _close_connection(plc_obj, target_net_id)
-
-
-def setLightingAuto(x: bool) -> bool:
-    """Set lighting auto/manual mode on the PLC."""
-    return _write_plc_bool("GVL.lightingOctopusAuto", bool(x))
-
-
-def startLightGroup(num: int) -> bool:
-    """Start the given lighting group on the PLC."""
-    return _write_plc_bool(f"GVL.light_group_{num}_command", False)
-
-
-def stopLightGroup(num: int) -> bool:
-    """Stop the given lighting group on the PLC."""
-    return _write_plc_bool(f"GVL.light_group_{num}_command", True)
-
-
-def toggle_fan(x: Any) -> bool:
-    """Toggle output fan state on the PLC when it differs from current gvl.fan_status."""
-    target = bool(x)
-    with _fan_lock:
-        if target != bool(gvl.fan_status):
-            ok = _write_plc_bool("GVL.output_fan", target)
-            if ok:
-                gvl.fan_status = int(target)
-            return ok
-    return True

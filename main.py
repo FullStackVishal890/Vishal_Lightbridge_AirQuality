@@ -71,11 +71,8 @@ def collect_device_type_readings(device_type: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def save_readings_locally(
-    all_payloads: List[Dict[str, Any]],
-    sqlite_path: str = db.DEFAULT_SQLITE_PATH,
-) -> int:
-    """Persist collected readings to local SQLite in a single batch transaction."""
+def build_local_records(all_payloads: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Extract valid reading dicts from collected device payloads for SQLite persistence."""
     fallback_ts = db.now_ist_str()
     records: List[Dict[str, Any]] = []
     for payload in all_payloads:
@@ -87,7 +84,90 @@ def save_readings_locally(
             record = dict(meter)
             record["dttm"] = meter.get("dttm") or fallback_ts
             records.append(record)
+    return records
+
+
+def save_readings_locally(
+    all_payloads: List[Dict[str, Any]],
+    sqlite_path: str = db.DEFAULT_SQLITE_PATH,
+) -> Optional[int]:
+    """Persist collected readings to local SQLite in a single batch transaction.
+
+    Returns >= 0 on success (0 = nothing to save), or None if SQLite write failed.
+    """
+    records = build_local_records(all_payloads)
     return db.insert_records(records, sqlite_path=sqlite_path)
+
+
+class CloudSyncWorker:
+    """Single dedicated background worker for cloud MySQL synchronization."""
+
+    def __init__(
+        self,
+        sqlite_path: str = db.DEFAULT_SQLITE_PATH,
+        batch_size: int = 500,
+        max_batches: int = 10,
+        max_retries: int = 3,
+        retry_delay: float = 2.0,
+    ) -> None:
+        self.sqlite_path = sqlite_path
+        self.batch_size = batch_size
+        self.max_batches = max_batches
+        self.max_retries = max_retries
+        self.retry_delay = retry_delay
+        self._trigger_event = threading.Event()
+        self._stop_event = threading.Event()
+        self._thread: Optional[threading.Thread] = None
+        self._lock = threading.Lock()
+
+    def start(self) -> None:
+        """Start the dedicated cloud sync worker thread if not already running."""
+        with self._lock:
+            if self._thread is not None and self._thread.is_alive():
+                return
+            self._stop_event.clear()
+            self._thread = threading.Thread(
+                target=self._run,
+                name="cloud-sync-worker",
+                daemon=True,
+            )
+            self._thread.start()
+
+    def trigger(self) -> None:
+        """Wake the sync worker to run a sync cycle without blocking the caller."""
+        self.start()
+        self._trigger_event.set()
+
+    def stop(self, timeout: float = 5.0) -> None:
+        """Signal the sync worker to stop and wait briefly for exit."""
+        self._stop_event.set()
+        self._trigger_event.set()
+        with self._lock:
+            t = self._thread
+            self._thread = None
+        if t is not None and t.is_alive():
+            t.join(timeout=timeout)
+
+    def _run(self) -> None:
+        while not self._stop_event.is_set():
+            triggered = self._trigger_event.wait(timeout=1.0)
+            if self._stop_event.is_set():
+                break
+            if not triggered:
+                continue
+            self._trigger_event.clear()
+            try:
+                db.sync_pending_to_cloud(
+                    sqlite_path=self.sqlite_path,
+                    batch_size=self.batch_size,
+                    max_batches=self.max_batches,
+                    max_retries=self.max_retries,
+                    retry_delay=self.retry_delay,
+                )
+            except Exception as exc:
+                _rate_logger.error(
+                    _logger, "cloud_sync_worker", f"Unexpected error in cloud sync worker: {exc}"
+                )
 
 
 def run_cycle(
@@ -99,12 +179,26 @@ def run_cycle(
     sync_interval: float = CLOUD_SYNC_INTERVAL_SECONDS,
     sqlite_path: str = db.DEFAULT_SQLITE_PATH,
     heartbeat_path: str = HEARTBEAT_FILE,
+    sync_worker: Optional[CloudSyncWorker] = None,
+    pending_retry_records: Optional[List[Dict[str, Any]]] = None,
 ) -> tuple:
     """Execute one iteration of the main loop using elapsed-time scheduling.
 
     Returns updated (last_read_time, last_sync_time, last_mqtt_retry).
     """
     write_heartbeat(heartbeat_path)
+
+    if pending_retry_records:
+        retried = db.insert_records(pending_retry_records, sqlite_path=sqlite_path)
+        if retried is not None:
+            _logger.info(f"Retry succeeded: saved {retried} previously failed reading(s) to local SQLite.")
+            pending_retry_records.clear()
+        else:
+            _rate_logger.error(
+                _logger,
+                "sqlite_retry",
+                f"Retry failed: {len(pending_retry_records)} reading(s) still unsaved in memory (will be lost on restart if SQLite remains unavailable).",
+            )
 
     due_read = last_read_time is None or (now - last_read_time) >= read_interval
     due_mqtt = mqtt.send_data_event.is_set() or bool(gvl.sendMqttData)
@@ -116,11 +210,29 @@ def run_cycle(
             all_payloads.append((device_type, data_sendable))
 
         if due_read:
-            saved = save_readings_locally(
-                [p for _, p in all_payloads], sqlite_path=sqlite_path
-            )
-            _logger.info(f"Saved {saved} reading(s) to local SQLite.")
-            last_read_time = now
+            records = build_local_records([p for _, p in all_payloads])
+            saved = db.insert_records(records, sqlite_path=sqlite_path)
+            if saved is None:
+                _logger.warning("Initial SQLite write failed; retrying batch immediately...")
+                saved = db.insert_records(records, sqlite_path=sqlite_path)
+
+            if saved is not None:
+                if saved == 0:
+                    _logger.info("No valid readings to save to local SQLite.")
+                else:
+                    _logger.info(f"Saved {saved} reading(s) to local SQLite.")
+                last_read_time = now
+            else:
+                _rate_logger.error(
+                    _logger,
+                    "sqlite_save_failed",
+                    f"Failed to save {len(records)} reading(s) to local SQLite; "
+                    "not updating last_read_time and buffering for retry (unsaved data will be lost on restart).",
+                )
+                if pending_retry_records is not None and records:
+                    pending_retry_records.extend(records)
+                    if len(pending_retry_records) > 500:
+                        del pending_retry_records[:-500]
 
         if due_mqtt:
             for device_type, data_sendable in all_payloads:
@@ -137,10 +249,14 @@ def run_cycle(
             gvl.sendMqttData = False
 
     if (now - last_sync_time) >= sync_interval:
-        db.sync_pending_to_cloud(
-            sqlite_path=sqlite_path,
-            heartbeat_cb=lambda: write_heartbeat(heartbeat_path),
-        )
+        if sync_worker is not None:
+            sync_worker.trigger()
+        else:
+            db.sync_pending_to_cloud(
+                sqlite_path=sqlite_path,
+                max_batches=10,
+                max_retries=3,
+            )
         last_sync_time = now
 
     if (now - last_mqtt_retry) >= MQTT_RETRY_INTERVAL_SECONDS:
@@ -161,6 +277,7 @@ def main() -> int:
     signal.signal(signal.SIGINT, _handle_signal)
     signal.signal(signal.SIGTERM, _handle_signal)
 
+    sync_worker: Optional[CloudSyncWorker] = None
     try:
         _logger.info("Starting Lightbridge Air Quality worker...")
         write_heartbeat()
@@ -170,6 +287,9 @@ def main() -> int:
         write_heartbeat()
 
         sqlite_path = db.get_sqlite_path()
+        sync_worker = CloudSyncWorker(sqlite_path=sqlite_path)
+        sync_worker.start()
+
         last_read_time: Optional[float] = None
         pending_on_startup = db.get_pending_count(sqlite_path=sqlite_path)
         last_sync_time = (
@@ -178,6 +298,7 @@ def main() -> int:
             else time.monotonic()
         )
         last_mqtt_retry = time.monotonic()
+        pending_retry_records: List[Dict[str, Any]] = []
 
         while _running:
             try:
@@ -188,6 +309,8 @@ def main() -> int:
                     last_sync_time,
                     last_mqtt_retry,
                     sqlite_path=sqlite_path,
+                    sync_worker=sync_worker,
+                    pending_retry_records=pending_retry_records,
                 )
             except Exception as exc:
                 _rate_logger.error(
@@ -195,6 +318,8 @@ def main() -> int:
                 )
             mqtt.send_data_event.wait(timeout=LOOP_SLEEP_SECONDS)
     finally:
+        if sync_worker is not None:
+            sync_worker.stop()
         mqtt.disconnect()
         lock.release()
         _logger.info("Lightbridge Air Quality worker stopped.")

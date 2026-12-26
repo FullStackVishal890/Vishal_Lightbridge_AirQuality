@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 import os
 import sqlite3
 import threading
+import time
 from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
 import mysql.connector
@@ -197,11 +198,13 @@ def _prepare_sqlite_row(data: Dict[str, Any]) -> Optional[Tuple[Any, ...]]:
 def insert_records(
     records: Sequence[Dict[str, Any]],
     sqlite_path: str = DEFAULT_SQLITE_PATH,
-) -> int:
+) -> Optional[int]:
     """Save a batch of readings to local SQLite in one connection and one transaction.
 
     One bad record is logged and skipped without failing the rest of the batch.
-    Returns the number of rows inserted.
+    Returns:
+        int >= 0: number of rows inserted (0 means nothing valid to save).
+        None: SQLite write failed.
     """
     rows: List[Tuple[Any, ...]] = []
     for rec in records:
@@ -234,7 +237,7 @@ def insert_records(
         _rate_logger.error(
             _logger, "sqlite_insert", f"Failed to batch-insert readings into SQLite: {exc}"
         )
-        return 0
+        return None
     finally:
         if conn is not None:
             conn.close()
@@ -308,19 +311,85 @@ def _delete_sqlite_ids(sqlite_conn: sqlite3.Connection, row_ids: Sequence[int]) 
     sqlite_conn.commit()
 
 
+def _extract_sensors(row: Any) -> Tuple[Optional[float], ...]:
+    """Extract the 6 sensor values (temp, rh, co2, pm25, pm10, tvoc) as normalized floats/None."""
+    if isinstance(row, sqlite3.Row) or isinstance(row, dict):
+        return tuple(
+            _coerce_sensor_value(row[col])
+            for col in ("temp", "rh", "co2", "pm25", "pm10", "tvoc")
+        )
+    # Tuple from MySQL SELECT loc, dttm, temp, rh, co2, pm25, pm10, tvoc
+    return tuple(_coerce_sensor_value(val) for val in row[2:8])
+
+
+def _sensor_values_match(
+    a: Tuple[Optional[float], ...],
+    b: Tuple[Optional[float], ...],
+    tol: float = 1e-4,
+) -> bool:
+    """Return True if all 6 sensor values match (NULL-safe, with float tolerance)."""
+    for va, vb in zip(a, b):
+        if va is None and vb is None:
+            continue
+        if va is None or vb is None:
+            return False
+        if abs(va - vb) > tol:
+            return False
+    return True
+
+
+def _is_mysql_record_error(exc: Exception) -> bool:
+    """Return True ONLY for record-level data/integrity errors; transient/commit errors retry."""
+    if isinstance(exc, (mysql.connector.DataError, mysql.connector.IntegrityError)):
+        return True
+    errno = getattr(exc, "errno", None)
+    return errno in (1048, 1062, 1264, 1292, 1366, 1406)
+
+
+def _isolate_invalid_sqlite_ids(sqlite_conn: sqlite3.Connection, row_ids: Sequence[int]) -> None:
+    """Quarantine invalid SQLite rows (synced = -1) so they cannot block valid batches."""
+    if not row_ids:
+        return
+    for i in range(0, len(row_ids), 450):
+        chunk = list(row_ids[i : i + 450])
+        placeholders = ",".join("?" for _ in chunk)
+        sqlite_conn.execute(
+            f"UPDATE {local_table} SET synced = -1 WHERE id IN ({placeholders})",
+            chunk,
+        )
+    sqlite_conn.commit()
+
+
+def _requeue_sqlite_ids(sqlite_conn: sqlite3.Connection, row_ids: Sequence[int]) -> None:
+    """Requeue unconfirmed synced=1 SQLite rows back to synced=0 so they are uploaded."""
+    if not row_ids:
+        return
+    for i in range(0, len(row_ids), 450):
+        chunk = list(row_ids[i : i + 450])
+        placeholders = ",".join("?" for _ in chunk)
+        sqlite_conn.execute(
+            f"UPDATE {local_table} SET synced = 0 WHERE id IN ({placeholders})",
+            chunk,
+        )
+    sqlite_conn.commit()
+
+
 def _cleanup_legacy_synced_rows(
     sqlite_conn: sqlite3.Connection,
     cloud_cursor: Any,
     batch_size: int,
     heartbeat_cb: Optional[Callable[[], None]] = None,
 ) -> int:
-    """Delete old synced=1 rows ONLY after confirming each row exists in cloud MySQL."""
+    """Delete old synced=1 rows ONLY after confirming (loc, dttm, 6 sensors) in cloud MySQL.
+
+    Unconfirmed synced=1 rows are never deleted; they are requeued to synced=0.
+    """
     cleaned = 0
     last_id = 0
     while True:
         synced_rows = sqlite_conn.execute(
             f"""
-            SELECT id, loc, dttm
+            SELECT id, loc, dttm, temp, rh, co2, pm25, pm10, tvoc
             FROM {local_table}
             WHERE synced = 1 AND id > ?
             ORDER BY id ASC
@@ -337,28 +406,36 @@ def _cleanup_legacy_synced_rows(
         max_dttm = max(r["dttm"] for r in synced_rows)
 
         cloud_cursor.execute(
-            f"SELECT loc, dttm FROM {cloud_table} WHERE dttm >= %s AND dttm <= %s",
+            f"SELECT loc, dttm, temp, rh, co2, pm25, pm10, tvoc "
+            f"FROM {cloud_table} WHERE dttm >= %s AND dttm <= %s",
             (min_dttm, max_dttm),
         )
-        existing_keys = {
-            (str(row[0]), _format_dttm(row[1])) for row in cloud_cursor.fetchall()
-        }
+        existing_by_key: Dict[Tuple[str, str], List[Tuple[Optional[float], ...]]] = {}
+        for row in cloud_cursor.fetchall():
+            key = (str(row[0]), _format_dttm(row[1]))
+            existing_by_key.setdefault(key, []).append(_extract_sensors(row))
 
-        confirmed_ids = [
-            int(r["id"])
-            for r in synced_rows
-            if (str(r["loc"]), _format_dttm(r["dttm"])) in existing_keys
-        ]
+        confirmed_ids: List[int] = []
+        unconfirmed_ids: List[int] = []
+        for r in synced_rows:
+            key = (str(r["loc"]), _format_dttm(r["dttm"]))
+            local_sensors = _extract_sensors(r)
+            cloud_matches = existing_by_key.get(key, [])
+            if any(_sensor_values_match(local_sensors, cs) for cs in cloud_matches):
+                confirmed_ids.append(int(r["id"]))
+            else:
+                unconfirmed_ids.append(int(r["id"]))
+
         if confirmed_ids:
             _delete_sqlite_ids(sqlite_conn, confirmed_ids)
             cleaned += len(confirmed_ids)
 
-        unconfirmed = len(synced_rows) - len(confirmed_ids)
-        if unconfirmed > 0:
+        if unconfirmed_ids:
+            _requeue_sqlite_ids(sqlite_conn, unconfirmed_ids)
             _rate_logger.error(
                 _logger,
                 "legacy_synced_missing",
-                f"Found {unconfirmed} legacy synced=1 SQLite row(s) not confirmed in MySQL; keeping them.",
+                f"Requeued {len(unconfirmed_ids)} unconfirmed synced=1 SQLite row(s) to synced=0; never deleting unconfirmed rows.",
             )
 
         if heartbeat_cb is not None:
@@ -404,25 +481,6 @@ def ensure_cloud_index(cloud_cursor: Any, cloud_conn: Any) -> bool:
         return False
 
 
-def cleanup_old_synced_rows(
-    sqlite_conn: sqlite3.Connection,
-    retention_days: int = 30,
-) -> int:
-    """Backup cleanup: delete synced=1 rows older than retention_days. Never deletes synced=0."""
-    cutoff = (datetime.now(IST_TZ) - timedelta(days=retention_days)).strftime(
-        "%Y-%m-%d %H:%M:%S"
-    )
-    cur = sqlite_conn.execute(
-        f"DELETE FROM {local_table} WHERE synced = 1 AND dttm < ?",
-        (cutoff,),
-    )
-    deleted = cur.rowcount if cur.rowcount and cur.rowcount > 0 else 0
-    if deleted > 0:
-        sqlite_conn.commit()
-        _logger.info(f"Backup cleanup deleted {deleted} synced=1 row(s) older than {retention_days} days.")
-    return deleted
-
-
 def _check_backlog_growth(pending_count: int) -> None:
     """Warn if unsynced SQLite rows are growing or exceed threshold; never delete them."""
     global _last_pending_count
@@ -442,13 +500,15 @@ def sync_pending_to_cloud(
     cloud_conn_params: Optional[Dict[str, Any]] = None,
     sqlite_path: str = DEFAULT_SQLITE_PATH,
     batch_size: int = 500,
+    max_batches: Optional[int] = 10,
+    max_retries: int = 3,
+    retry_delay: float = 2.0,
     heartbeat_cb: Optional[Callable[[], None]] = None,
 ) -> Tuple[int, int]:
-    """Upload all unsynced SQLite rows to cloud MySQL, oldest first, without duplicates.
+    """Upload unsynced SQLite rows to cloud MySQL, oldest first, with bounded batches and retries.
 
-    Deletes SQLite rows by exact row id ONLY after cloud_conn.commit() succeeds
-    (or when confirmed already present in MySQL). Also cleans up legacy synced=1
-    rows only after confirming they exist in MySQL.
+    Opens its own SQLite connection, deletes SQLite rows by exact row id ONLY after
+    cloud_conn.commit() succeeds (or when confirmed already present in MySQL).
     Returns (inserted_count, already_present_count).
     """
     global _last_pending_count
@@ -457,182 +517,238 @@ def sync_pending_to_cloud(
     cloud_cursor = None
     total_inserted = 0
     total_skipped = 0
+    attempts = max(1, int(max_retries))
 
-    try:
-        if cloud_conn_params is None:
-            cloud_conn_params = get_cloud_conn_params()
-
-        sqlite_conn = _connect_sqlite(sqlite_path)
-        pending_count_row = sqlite_conn.execute(
-            f"SELECT COUNT(*) AS cnt FROM {local_table} WHERE synced = 0"
-        ).fetchone()
-        pending_count = int(pending_count_row["cnt"]) if pending_count_row else 0
-
-        legacy_synced_row = sqlite_conn.execute(
-            f"SELECT COUNT(*) AS cnt FROM {local_table} WHERE synced = 1"
-        ).fetchone()
-        legacy_synced_count = int(legacy_synced_row["cnt"]) if legacy_synced_row else 0
-
-        if pending_count == 0 and legacy_synced_count == 0:
-            _last_pending_count = 0
-            _logger.info("Cloud sync check: 0 pending row(s) in SQLite.")
-            return (0, 0)
-
-        _logger.info(
-            f"Starting cloud sync attempt: {pending_count} pending row(s) in SQLite."
-        )
-
-        cloud_conn = mysql.connector.connect(**cloud_conn_params)
-        cloud_cursor = cloud_conn.cursor()
+    for attempt in range(1, attempts + 1):
         try:
-            cloud_cursor.execute(f"SET time_zone = '{DEFAULT_TIME_ZONE}'")
-        except mysql.connector.Error:
-            pass
+            if cloud_conn_params is None:
+                cloud_conn_params = get_cloud_conn_params()
 
-        ensure_cloud_index(cloud_cursor, cloud_conn)
+            sqlite_conn = _connect_sqlite(sqlite_path)
+            pending_count_row = sqlite_conn.execute(
+                f"SELECT COUNT(*) AS cnt FROM {local_table} WHERE synced = 0"
+            ).fetchone()
+            pending_count = int(pending_count_row["cnt"]) if pending_count_row else 0
 
-        if legacy_synced_count > 0:
-            cleaned = _cleanup_legacy_synced_rows(
-                sqlite_conn, cloud_cursor, batch_size, heartbeat_cb=heartbeat_cb
+            legacy_synced_row = sqlite_conn.execute(
+                f"SELECT COUNT(*) AS cnt FROM {local_table} WHERE synced = 1"
+            ).fetchone()
+            legacy_synced_count = int(legacy_synced_row["cnt"]) if legacy_synced_row else 0
+
+            if pending_count == 0 and legacy_synced_count == 0:
+                _last_pending_count = 0
+                _logger.info("Cloud sync check: 0 pending row(s) in SQLite.")
+                return (0, 0)
+
+            _logger.info(
+                f"Starting cloud sync attempt {attempt}/{attempts}: {pending_count} pending row(s) in SQLite."
             )
-            if cleaned > 0:
-                _logger.info(f"Cleaned up {cleaned} confirmed legacy synced=1 SQLite row(s).")
-            cleanup_old_synced_rows(sqlite_conn, retention_days=30)
 
-        while True:
-            pending_rows = sqlite_conn.execute(
-                f"""
-                SELECT id, loc, dttm, dt, tm, temp, rh, co2, pm25, pm10, tvoc
-                FROM {local_table}
-                WHERE synced = 0
-                ORDER BY dttm ASC, id ASC
-                LIMIT ?
-                """,
-                (batch_size,),
-            ).fetchall()
+            cloud_conn = mysql.connector.connect(**cloud_conn_params)
+            cloud_cursor = cloud_conn.cursor()
+            try:
+                cloud_cursor.execute(f"SET time_zone = '{DEFAULT_TIME_ZONE}'")
+            except mysql.connector.Error:
+                pass
 
-            if not pending_rows:
-                break
+            ensure_cloud_index(cloud_cursor, cloud_conn)
 
-            min_dttm = min(r["dttm"] for r in pending_rows)
-            max_dttm = max(r["dttm"] for r in pending_rows)
+            if legacy_synced_count > 0:
+                cleaned = _cleanup_legacy_synced_rows(
+                    sqlite_conn, cloud_cursor, batch_size, heartbeat_cb=heartbeat_cb
+                )
+                if cleaned > 0:
+                    _logger.info(f"Cleaned up {cleaned} confirmed legacy synced=1 SQLite row(s).")
 
-            # Check existing (loc, dttm) in cloud DB so retries never create duplicates.
-            cloud_cursor.execute(
-                f"SELECT loc, dttm FROM {cloud_table} WHERE dttm >= %s AND dttm <= %s",
-                (min_dttm, max_dttm),
-            )
-            existing_keys = {
-                (str(row[0]), _format_dttm(row[1])) for row in cloud_cursor.fetchall()
-            }
+            batches_processed = 0
+            while max_batches is None or batches_processed < max_batches:
+                pending_rows = sqlite_conn.execute(
+                    f"""
+                    SELECT id, loc, dttm, dt, tm, temp, rh, co2, pm25, pm10, tvoc
+                    FROM {local_table}
+                    WHERE synced = 0
+                    ORDER BY dttm ASC, id ASC
+                    LIMIT ?
+                    """,
+                    (batch_size,),
+                ).fetchall()
 
-            to_insert: List[Tuple[Any, ...]] = []
-            batch_ids: List[int] = []
-            skipped_count = 0
+                if not pending_rows:
+                    break
 
-            for r in pending_rows:
-                batch_ids.append(int(r["id"]))
-                key = (str(r["loc"]), _format_dttm(r["dttm"]))
-                if key in existing_keys:
-                    skipped_count += 1
-                    continue
-                existing_keys.add(key)
-                to_insert.append(
-                    (
-                        r["loc"],
-                        r["dttm"],
-                        r["dt"],
-                        r["tm"],
-                        r["temp"],
-                        r["rh"],
-                        r["co2"],
-                        r["pm25"],
-                        r["pm10"],
-                        r["tvoc"],
+                batches_processed += 1
+                min_dttm = min(r["dttm"] for r in pending_rows)
+                max_dttm = max(r["dttm"] for r in pending_rows)
+
+                # Check existing (loc, dttm, 6 sensor values) in cloud DB.
+                cloud_cursor.execute(
+                    f"SELECT loc, dttm, temp, rh, co2, pm25, pm10, tvoc "
+                    f"FROM {cloud_table} WHERE dttm >= %s AND dttm <= %s",
+                    (min_dttm, max_dttm),
+                )
+                existing_by_key: Dict[Tuple[str, str], List[Tuple[Optional[float], ...]]] = {}
+                for row in cloud_cursor.fetchall():
+                    key = (str(row[0]), _format_dttm(row[1]))
+                    existing_by_key.setdefault(key, []).append(_extract_sensors(row))
+
+                to_insert: List[Tuple[Any, ...]] = []
+                to_insert_ids: List[int] = []
+                dedup_ids: List[int] = []
+                skipped_count = 0
+
+                for r in pending_rows:
+                    row_id = int(r["id"])
+                    key = (str(r["loc"]), _format_dttm(r["dttm"]))
+                    local_sensors = _extract_sensors(r)
+                    cloud_matches = existing_by_key.get(key, [])
+
+                    if any(_sensor_values_match(local_sensors, cs) for cs in cloud_matches):
+                        skipped_count += 1
+                        dedup_ids.append(row_id)
+                        continue
+
+                    if cloud_matches:
+                        _logger.warning(
+                            f"Conflict detected for ({key[0]}, {key[1]}): cloud has existing record(s) "
+                            "with different sensor values; keeping conflicting record without overwriting."
+                        )
+
+                    existing_by_key.setdefault(key, []).append(local_sensors)
+                    to_insert_ids.append(row_id)
+                    to_insert.append(
+                        (
+                            r["loc"],
+                            r["dttm"],
+                            r["dt"],
+                            r["tm"],
+                            r["temp"],
+                            r["rh"],
+                            r["co2"],
+                            r["pm25"],
+                            r["pm10"],
+                            r["tvoc"],
+                        )
                     )
-                )
 
-            inserted_count = 0
-            if to_insert:
-                sql_insert = (
-                    f"INSERT INTO {cloud_table} "
-                    "(loc, dttm, dt, tm, temp, rh, co2, pm25, pm10, tvoc) "
-                    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
-                )
-                cloud_cursor.executemany(sql_insert, to_insert)
-                cloud_conn.commit()
-                inserted_count = len(to_insert)
+                inserted_count = 0
+                succeeded_insert_ids: List[int] = []
+                if to_insert:
+                    sql_insert = (
+                        f"INSERT INTO {cloud_table} "
+                        "(loc, dttm, dt, tm, temp, rh, co2, pm25, pm10, tvoc) "
+                        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+                    )
+                    try:
+                        cloud_cursor.executemany(sql_insert, to_insert)
+                        cloud_conn.commit()
+                        inserted_count = len(to_insert)
+                        succeeded_insert_ids = list(to_insert_ids)
+                    except mysql.connector.Error as batch_exc:
+                        if not _is_mysql_record_error(batch_exc):
+                            raise
+                        cloud_conn.rollback()
+                        _logger.warning(
+                            f"Batch insert failed with record-level error ({batch_exc}); "
+                            "falling back to row-by-row insert to isolate invalid record(s)."
+                        )
+                        invalid_ids: List[int] = []
+                        for row_id, row_tuple in zip(to_insert_ids, to_insert):
+                            try:
+                                cloud_cursor.execute(sql_insert, row_tuple)
+                                cloud_conn.commit()
+                                succeeded_insert_ids.append(row_id)
+                                inserted_count += 1
+                            except mysql.connector.Error as row_exc:
+                                if not _is_mysql_record_error(row_exc):
+                                    # Persist already-committed rows before retrying the rest.
+                                    _delete_sqlite_ids(sqlite_conn, dedup_ids + succeeded_insert_ids)
+                                    raise
+                                cloud_conn.rollback()
+                                invalid_ids.append(row_id)
+                                _logger.error(
+                                    f"Isolating invalid record id={row_id} "
+                                    f"(loc={row_tuple[0]!r}, dttm={row_tuple[1]!r}): {row_exc}"
+                                )
+                        if invalid_ids:
+                            _isolate_invalid_sqlite_ids(sqlite_conn, invalid_ids)
 
-            # Delete SQLite rows by exact id ONLY after cloud commit has succeeded
-            # (or when all rows in the batch were confirmed already present in MySQL).
-            _delete_sqlite_ids(sqlite_conn, batch_ids)
+                # Delete SQLite rows by exact id ONLY after cloud commit has succeeded
+                # (or when all 6 sensor values were confirmed already present in MySQL).
+                _delete_sqlite_ids(sqlite_conn, dedup_ids + succeeded_insert_ids)
 
-            total_inserted += inserted_count
-            total_skipped += skipped_count
+                total_inserted += inserted_count
+                total_skipped += skipped_count
 
-            if heartbeat_cb is not None:
-                heartbeat_cb()
+                if heartbeat_cb is not None:
+                    heartbeat_cb()
 
-        rem_after = sqlite_conn.execute(
-            f"SELECT COUNT(*) AS cnt FROM {local_table} WHERE synced = 0"
-        ).fetchone()
-        remaining_pending = int(rem_after["cnt"]) if rem_after else 0
-        _last_pending_count = remaining_pending
-        _rate_logger.clear(
-            _logger,
-            "cloud_sync",
-            recovery_message="Cloud database sync recovered.",
-        )
-        _logger.info(
-            f"Cloud sync complete: {total_inserted} uploaded, "
-            f"{total_skipped} deduplicated and cleared, "
-            f"{remaining_pending} pending in SQLite."
-        )
-        return (total_inserted, total_skipped)
+            rem_after = sqlite_conn.execute(
+                f"SELECT COUNT(*) AS cnt FROM {local_table} WHERE synced = 0"
+            ).fetchone()
+            remaining_pending = int(rem_after["cnt"]) if rem_after else 0
+            _last_pending_count = remaining_pending
+            _rate_logger.clear(
+                _logger,
+                "cloud_sync",
+                recovery_message="Cloud database sync recovered.",
+            )
+            _logger.info(
+                f"Cloud sync complete: {total_inserted} uploaded, "
+                f"{total_skipped} deduplicated and cleared, "
+                f"{remaining_pending} pending in SQLite."
+            )
+            return (total_inserted, total_skipped)
 
-    except (mysql.connector.Error, sqlite3.Error, ConfigError, OSError) as exc:
-        if cloud_conn is not None:
-            try:
-                cloud_conn.rollback()
-            except Exception:
-                pass
-        remaining_pending: Optional[int] = None
-        if sqlite_conn is not None:
-            try:
-                rem = sqlite_conn.execute(
-                    f"SELECT COUNT(*) AS cnt FROM {local_table} WHERE synced = 0"
-                ).fetchone()
-                if rem is not None:
-                    remaining_pending = int(rem["cnt"])
-                    _check_backlog_growth(remaining_pending)
-            except sqlite3.Error:
-                pass
-        pending_text = (
-            f"{remaining_pending}" if remaining_pending is not None else "unknown"
-        )
-        _rate_logger.error(
-            _logger,
-            "cloud_sync",
-            f"Cloud database sync failed ({pending_text} pending row(s) left in SQLite; "
-            f"uploaded={total_inserted}, deduplicated={total_skipped}): {exc!r}",
-        )
-        return (total_inserted, total_skipped)
-    finally:
-        if cloud_cursor is not None:
-            try:
-                cloud_cursor.close()
-            except Exception:
-                pass
-        if cloud_conn is not None:
-            try:
-                cloud_conn.close()
-            except Exception:
-                pass
-        if sqlite_conn is not None:
-            try:
-                sqlite_conn.close()
-            except Exception:
-                pass
+        except (mysql.connector.Error, sqlite3.Error, ConfigError, OSError) as exc:
+            if cloud_conn is not None:
+                try:
+                    cloud_conn.rollback()
+                except Exception:
+                    pass
+            remaining_pending: Optional[int] = None
+            if sqlite_conn is not None:
+                try:
+                    rem = sqlite_conn.execute(
+                        f"SELECT COUNT(*) AS cnt FROM {local_table} WHERE synced = 0"
+                    ).fetchone()
+                    if rem is not None:
+                        remaining_pending = int(rem["cnt"])
+                        _check_backlog_growth(remaining_pending)
+                except sqlite3.Error:
+                    pass
+            pending_text = (
+                f"{remaining_pending}" if remaining_pending is not None else "unknown"
+            )
+            _rate_logger.error(
+                _logger,
+                "cloud_sync",
+                f"Cloud database sync failed on attempt {attempt}/{attempts} "
+                f"({pending_text} pending row(s) left in SQLite; "
+                f"uploaded={total_inserted}, deduplicated={total_skipped}): {exc!r}",
+            )
+            if attempt < attempts and retry_delay > 0:
+                time.sleep(retry_delay * attempt)
+        finally:
+            if cloud_cursor is not None:
+                try:
+                    cloud_cursor.close()
+                except Exception:
+                    pass
+                cloud_cursor = None
+            if cloud_conn is not None:
+                try:
+                    cloud_conn.close()
+                except Exception:
+                    pass
+                cloud_conn = None
+            if sqlite_conn is not None:
+                try:
+                    sqlite_conn.close()
+                except Exception:
+                    pass
+                sqlite_conn = None
+
+    return (total_inserted, total_skipped)
 
 
 def transfer_and_delete_data(

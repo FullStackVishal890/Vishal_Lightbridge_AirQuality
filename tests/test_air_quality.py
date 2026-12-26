@@ -71,6 +71,9 @@ class FakeCloudDB:
         self.rows.extend(self._pending)
         self._pending.clear()
 
+    def rollback(self):
+        self._pending.clear()
+
     def close(self):
         self.closed = True
 
@@ -81,12 +84,20 @@ class FakeCloudCursor:
         self._results = []
 
     def execute(self, sql: str, params=()):
-        if sql.strip().upper().startswith("SELECT LOC, DTTM"):
+        upper = sql.strip().upper()
+        if upper.startswith("SELECT LOC, DTTM, TEMP"):
+            min_dttm, max_dttm = params
+            self._results = [
+                (r[0], r[1], r[4], r[5], r[6], r[7], r[8], r[9])
+                for r in self.db.rows
+                if min_dttm <= r[1] <= max_dttm
+            ]
+        elif upper.startswith("SELECT LOC, DTTM"):
             min_dttm, max_dttm = params
             self._results = [
                 (r[0], r[1]) for r in self.db.rows if min_dttm <= r[1] <= max_dttm
             ]
-        elif sql.strip().upper().startswith("INSERT"):
+        elif upper.startswith("INSERT"):
             self.db._pending.append(params)
 
     def executemany(self, sql: str, seq):
@@ -312,8 +323,8 @@ def test_elapsed_time_scheduling_and_device_type_loop(tmp_path):
     assert gvl.parameter_list[0]["device_type"] == "airQuality"
 
 
-# 9. MQTT tls_set before connect, on_disconnect assigned, QoS 1, toggle_fan, bad payload safe
-def test_mqtt_tls_order_disconnect_and_fan_command():
+# 9. MQTT tls_set before connect, on_disconnect assigned, QoS 1, read-only subscriptions
+def test_mqtt_tls_order_disconnect_and_readonly():
     import gvl
     import mqtt_service
 
@@ -332,13 +343,9 @@ def test_mqtt_tls_order_disconnect_and_fan_command():
         finally:
             gvl.mqtt_broker_details["use_tls"] = False
 
-    # toggle_fan called cleanly on valid payload via command worker; invalid JSON does not raise
-    with patch("mqtt_service.plc.toggle_fan", return_value=True) as mock_fan:
-        mqtt_service.handle_message("octopus-fan-command", "{'mode': 1, 'command': 1}")
-        mqtt_service._command_queue.join()
-        mock_fan.assert_called_once_with(1)
-        mqtt_service.handle_message("octopus-fan-command", "{bad json")
-    mqtt_service.stop_command_worker()
+    # Write command topics are ignored in read-only mode
+    mqtt_service.handle_message("octopus-fan-command", "{'mode': 1, 'command': 1}")
+    mqtt_service.handle_message("quantumPeripheralLightsCommand", "group15On")
 
     # Whitespace-padded send-data payload sets gvl.sendMqttData
     gvl.sendMqttData = False
@@ -346,13 +353,11 @@ def test_mqtt_tls_order_disconnect_and_fan_command():
     assert gvl.sendMqttData is True
     gvl.sendMqttData = False
 
-    # on_connect subscribes to all three command topics with QoS 1
+    # on_connect subscribes only to read-only lightbridgeAirQuality-ask with QoS 1
     mock_client = MagicMock()
     mqtt_service.on_connect(mock_client, None, None, 0)
     subscribed = {c.args[0]: c.args[1] for c in mock_client.subscribe.call_args_list}
-    assert subscribed["lightbridgeAirQuality-ask"] == 1
-    assert subscribed["quantumPeripheralLightsCommand"] == 1
-    assert subscribed["octopus-fan-command"] == 1
+    assert subscribed == {"lightbridgeAirQuality-ask": 1}
 
     # publish uses QoS 1 when connected and skips when disconnected
     mqtt_service._is_connected = False
@@ -608,19 +613,37 @@ def test_clear_after_upload_batches_failures_and_legacy_synced(tmp_path):
     assert len(cloud.rows) == 1250
     assert db.get_pending_count(sqlite_path=sqlite_file) == 0
 
-    # Legacy synced=1 cleanup: only delete rows confirmed in MySQL
+    # Legacy synced=1 cleanup: only delete rows confirmed with matching 6 sensor values;
+    # unconfirmed rows are requeued to synced=0 (and uploaded on next sync), never deleted blindly.
     conn = sqlite3.connect(sqlite_file)
     conn.execute(
-        "INSERT INTO local_lightbridge_air_quality (loc, dttm, dt, tm, temp, synced) "
-        "VALUES ('LOC-0', '2026-12-23 00:00:00', '2026-12-23', '00:00:00', 22.0, 1)"
+        "INSERT INTO local_lightbridge_air_quality "
+        "(loc, dttm, dt, tm, temp, rh, co2, pm25, pm10, tvoc, synced) "
+        "VALUES ('LOC-0', '2026-12-23 00:00:00', '2026-12-23', '00:00:00', 22.0, 40.0, 400.0, 5.0, 8.0, 0.1, 1)"
     )
     conn.execute(
-        "INSERT INTO local_lightbridge_air_quality (loc, dttm, dt, tm, temp, synced) "
-        "VALUES ('LOC-MISSING', '2026-12-23 00:00:00', '2026-12-23', '00:00:00', 22.0, 1)"
+        "INSERT INTO local_lightbridge_air_quality "
+        "(loc, dttm, dt, tm, temp, rh, co2, pm25, pm10, tvoc, synced) "
+        "VALUES ('LOC-MISSING', '2026-12-23 00:00:00', '2026-12-23', '00:00:00', 22.0, 40.0, 400.0, 5.0, 8.0, 0.1, 1)"
     )
     conn.commit()
     conn.close()
 
+    # If cloud is offline, unconfirmed synced=1 rows are NEVER deleted
+    with patch("database.mysql.connector.connect", side_effect=FakeCloudDB(fail_connect=True).connect):
+        db.sync_pending_to_cloud(
+            cloud_conn_params={"host": "x", "user": "u", "password": "p", "database": "d"},
+            sqlite_path=sqlite_file,
+            batch_size=500,
+            max_retries=1,
+            retry_delay=0.0,
+        )
+    conn = sqlite3.connect(sqlite_file)
+    remaining = conn.execute("SELECT loc FROM local_lightbridge_air_quality ORDER BY id").fetchall()
+    conn.close()
+    assert remaining == [("LOC-0",), ("LOC-MISSING",)]
+
+    # When cloud is online: LOC-0 matches cloud and is deleted; LOC-MISSING is requeued, uploaded, then deleted
     with patch("database.mysql.connector.connect", side_effect=cloud.connect):
         db.sync_pending_to_cloud(
             cloud_conn_params={"host": "x", "user": "u", "password": "p", "database": "d"},
@@ -628,9 +651,10 @@ def test_clear_after_upload_batches_failures_and_legacy_synced(tmp_path):
             batch_size=500,
         )
     conn = sqlite3.connect(sqlite_file)
-    remaining = conn.execute("SELECT loc FROM local_lightbridge_air_quality").fetchall()
+    remaining_after = conn.execute("SELECT loc FROM local_lightbridge_air_quality").fetchall()
     conn.close()
-    assert remaining == [("LOC-MISSING",)]
+    assert remaining_after == []
+    assert any(r[0] == "LOC-MISSING" for r in cloud.rows)
 
 
 # 18. Bad timestamps & bad record isolation in insert_records
@@ -727,38 +751,12 @@ def test_plc_sum_read_fallback_and_parallel_polling():
     assert elapsed < 0.5  # 5 * 0.15s = 0.75s sequential; parallel finishes in ~0.15s
 
 
-# 20. MQTT bounded queue, stale command drop, full queue logging, and send_data_event
-def test_mqtt_queue_stale_drop_and_full_queue():
-    import queue as pyqueue
+# 20. MQTT read-only mode ignores write topics & send-data sets threading.Event
+def test_mqtt_readonly_and_send_data_event():
     import mqtt_service
 
-    mqtt_service.stop_command_worker()
-    while not mqtt_service._command_queue.empty():
-        try:
-            mqtt_service._command_queue.get_nowait()
-            mqtt_service._command_queue.task_done()
-        except pyqueue.Empty:
-            break
-
-    # Stale command (> COMMAND_STALE_SECONDS) is dropped without calling PLC
-    mqtt_service._command_queue.put_nowait((time.monotonic() - 100.0, "quantumPeripheralLightsCommand", "group15On"))
-    with patch("mqtt_service.plc.startLightGroup") as mock_light:
-        mqtt_service.start_command_worker()
-        mqtt_service._command_queue.join()
-        mock_light.assert_not_called()
-    mqtt_service.stop_command_worker()
-
-    # Full queue logs error without blocking
-    for _ in range(mqtt_service.COMMAND_QUEUE_MAXSIZE):
-        mqtt_service._command_queue.put_nowait((time.monotonic(), "quantumPeripheralLightsCommand", "group15On"))
-    with patch("mqtt_service.start_command_worker"), \
-         patch.object(mqtt_service._rate_logger, "error") as mock_err:
-        mqtt_service.handle_message("quantumPeripheralLightsCommand", "group15On")
-        assert any("mqtt_queue_full" in str(c) for c in mock_err.call_args_list)
-
-    while not mqtt_service._command_queue.empty():
-        mqtt_service._command_queue.get_nowait()
-        mqtt_service._command_queue.task_done()
+    assert not hasattr(mqtt_service, "_command_queue")
+    assert not hasattr(mqtt_service, "start_command_worker")
 
     # send-data sets threading.Event
     mqtt_service.send_data_event.clear()
@@ -767,11 +765,9 @@ def test_mqtt_queue_stale_drop_and_full_queue():
     mqtt_service.send_data_event.clear()
 
 
-# 21. Supervisor crash-loop backoff (including exit code 2) & configurable control_net_id
-def test_supervisor_backoff_and_control_net_id(tmp_path):
+# 21. Supervisor crash-loop backoff (including exit code 2)
+def test_supervisor_backoff(tmp_path):
     from supervisor import WorkerSupervisor
-    import gvl
-    import plc
 
     sup = WorkerSupervisor(
         worker_cmd=[sys.executable, "-c", "import sys; sys.exit(2)"],
@@ -780,7 +776,6 @@ def test_supervisor_backoff_and_control_net_id(tmp_path):
         restart_delay=1.0,
         max_backoff=16.0,
     )
-    # Rapid exit code 2 increases backoff exponentially
     d1 = sup._compute_restart_delay(uptime=0.1, exit_code=2)
     d2 = sup._compute_restart_delay(uptime=0.1, exit_code=1)
     d3 = sup._compute_restart_delay(uptime=0.1, exit_code=1)
@@ -788,61 +783,22 @@ def test_supervisor_backoff_and_control_net_id(tmp_path):
     assert d2 == 2.0
     assert d3 == 4.0
 
-    # Stable uptime >= restart_limit_seconds resets backoff counter
     d_reset = sup._compute_restart_delay(uptime=125.0, exit_code=1)
     assert d_reset == 1.0
 
-    # control_net_id overrides first controller fallback
-    orig_control = getattr(gvl, "control_net_id", None)
-    try:
-        gvl.control_net_id = "192.168.20.99.1.1"
-        assert plc._get_default_control_net_id() == "192.168.20.99.1.1"
-        gvl.control_net_id = None
-        assert plc._get_default_control_net_id() == gvl.parameter_list[0]["controllers"][0]["controller_net_id"]
-    finally:
-        gvl.control_net_id = orig_control
 
-
-# 22. Dead MQTT worker auto-restart, MySQL (loc, dttm) index check/create, and 30-day synced=1 backup cleanup
-def test_dead_mqtt_worker_restart_cloud_index_and_30d_cleanup(tmp_path):
+# 22. MySQL (loc, dttm) index check/create & no 30-day blind deletion
+def test_cloud_index_and_no_blind_cleanup():
     import database as db
-    import mqtt_service
 
-    # Dead worker thread is restarted when a command arrives
-    mqtt_service.stop_command_worker()
-    assert mqtt_service._worker_thread is None
-    with patch("mqtt_service.plc.startLightGroup", return_value=True) as mock_light:
-        mqtt_service.handle_message("quantumPeripheralLightsCommand", "group15On")
-        mqtt_service._command_queue.join()
-        mock_light.assert_called_once_with(15)
-        assert mqtt_service._worker_thread is not None and mqtt_service._worker_thread.is_alive()
-    mqtt_service.stop_command_worker()
+    assert not hasattr(db, "cleanup_old_synced_rows")
 
-    # ensure_cloud_index creates index when missing, skips when present
     db._cloud_index_checked = False
     mock_conn = MagicMock()
     mock_cur = MagicMock()
     mock_cur.fetchall.return_value = [("lightbridge_air_quality", 0, "PRIMARY", 1, "id")]
     assert db.ensure_cloud_index(mock_cur, mock_conn) is True
     assert any("CREATE INDEX" in str(c) for c in mock_cur.execute.call_args_list)
-
-    # 30-day backup cleanup deletes old synced=1 rows, never deletes synced=0
-    sqlite_file = str(tmp_path / "cleanup30.db")
-    conn = db._connect_sqlite(sqlite_file)
-    conn.execute(
-        "INSERT INTO local_lightbridge_air_quality (loc, dttm, dt, tm, temp, synced) "
-        "VALUES ('OLD-SYNCED', '2020-01-01 00:00:00', '2020-01-01', '00:00:00', 22.0, 1)"
-    )
-    conn.execute(
-        "INSERT INTO local_lightbridge_air_quality (loc, dttm, dt, tm, temp, synced) "
-        "VALUES ('OLD-UNSYNCED', '2020-01-01 00:00:00', '2020-01-01', '00:00:00', 22.0, 0)"
-    )
-    conn.commit()
-    deleted = db.cleanup_old_synced_rows(conn, retention_days=30)
-    assert deleted == 1
-    remaining = conn.execute("SELECT loc, synced FROM local_lightbridge_air_quality").fetchall()
-    conn.close()
-    assert [(r["loc"], r["synced"]) for r in remaining] == [("OLD-UNSYNCED", 0)]
 
 
 # 23. Reject CHANGE_ME / REPLACE_ME placeholders at startup
@@ -874,3 +830,265 @@ def test_placeholder_config_rejected(tmp_path):
     msg = str(exc_info.value)
     assert "database.host" in msg
     assert "mqtt.server_url" in msg
+
+
+# 24. Collection continues while cloud is down (non-blocking CloudSyncWorker)
+def test_collection_continues_while_cloud_down(tmp_path):
+    import threading
+    import database as db
+    import main
+
+    sqlite_file = str(tmp_path / "nonblocking.db")
+    hb_file = str(tmp_path / "hb.txt")
+
+    sync_started = threading.Event()
+    release_cloud = threading.Event()
+
+    def slow_offline_sync(**kwargs):
+        sync_started.set()
+        release_cloud.wait(timeout=2.0)
+        return (0, 0)
+
+    worker = main.CloudSyncWorker(sqlite_path=sqlite_file, max_retries=1, retry_delay=0.0)
+    try:
+        with patch("main.db.sync_pending_to_cloud", side_effect=slow_offline_sync), \
+             patch(
+                 "main.plc.read_controller_items",
+                 return_value=[
+                     {
+                         "aq_id": "aq1",
+                         "aq_name": "LOC1",
+                         "dttm": "2026-12-26 10:00:00",
+                         "parameters": {"temp": 24.0, "rh": 45.0, "co2": 410.0, "pm25": 5.0, "pm10": 9.0, "tvoc": 0.1},
+                     }
+                 ],
+             ), \
+             patch("main.mqtt.ensure_connected"):
+            t0 = time.monotonic()
+            last_read, last_sync, last_mqtt = main.run_cycle(
+                now=2000.0,
+                last_read_time=None,
+                last_sync_time=0.0,
+                last_mqtt_retry=2000.0,
+                sqlite_path=sqlite_file,
+                heartbeat_path=hb_file,
+                sync_worker=worker,
+            )
+            elapsed = time.monotonic() - t0
+            assert elapsed < 0.5  # Collection did NOT block on cloud sync
+            assert sync_started.wait(timeout=1.0)
+            assert db.get_pending_count(sqlite_path=sqlite_file) == 5
+    finally:
+        release_cloud.set()
+        worker.stop()
+
+
+# 25. One unreachable/timed-out PLC stops quickly and does not stop healthy PLCs
+def test_unreachable_plc_aborts_early_healthy_unaffected():
+    import gvl
+    import plc
+
+    controllers = gvl.parameter_list[0]["controllers"]
+    bad_net_id = controllers[-1]["controller_net_id"]  # 10THFLR-CRISIL-PLC (36 reads)
+    bad_read_calls = {"count": 0}
+
+    class MockAdsTimeout:
+        def __init__(self, net_id, port):
+            self.net_id = net_id
+
+        def open(self):
+            pass
+
+        def read_list_by_name(self, names):
+            if self.net_id == bad_net_id:
+                raise RuntimeError("ADS sum-read failed")
+            return {n: 25.0 for n in names}
+
+        def read_by_name(self, name, dtype):
+            if self.net_id == bad_net_id:
+                bad_read_calls["count"] += 1
+                raise TimeoutError("ADS timeout")
+            return 25.0
+
+        def close(self):
+            pass
+
+    with patch("plc.pyads.Connection", side_effect=MockAdsTimeout):
+        items = plc.read_all_controllers(controllers)
+
+    assert bad_read_calls["count"] == 2  # Aborted after 2 consecutive timeouts instead of 36
+    assert len(items) == 11  # All 11 items from the 4 healthy controllers still collected
+
+
+# 26. Failed SQLite write is not marked successful and is retried
+def test_failed_sqlite_write_not_marked_success_and_retried(tmp_path):
+    import database as db
+    import main
+
+    sqlite_file = str(tmp_path / "fail_write.db")
+    hb_file = str(tmp_path / "hb.txt")
+    retry_buffer = []
+
+    sample_item = [
+        {
+            "aq_id": "aq1",
+            "aq_name": "LOC1",
+            "dttm": "2026-12-26 10:00:00",
+            "parameters": {"temp": 24.0, "rh": 45.0, "co2": 410.0, "pm25": 5.0, "pm10": 9.0, "tvoc": 0.1},
+        }
+    ]
+
+    with patch("main.plc.read_controller_items", return_value=sample_item), \
+         patch("main.mqtt.ensure_connected"), \
+         patch("main.db.insert_records", return_value=None):
+        last_read, _, _ = main.run_cycle(
+            now=100.0,
+            last_read_time=None,
+            last_sync_time=100.0,
+            last_mqtt_retry=100.0,
+            sqlite_path=sqlite_file,
+            heartbeat_path=hb_file,
+            pending_retry_records=retry_buffer,
+        )
+    assert last_read is None  # Must NOT update last_read_time on failure
+    assert len(retry_buffer) == 5
+
+    # Next tick: SQLite recovers and retry_buffer is flushed
+    with patch("main.plc.read_controller_items", return_value=[]), \
+         patch("main.mqtt.ensure_connected"):
+        last_read2, _, _ = main.run_cycle(
+            now=102.0,
+            last_read_time=102.0,
+            last_sync_time=102.0,
+            last_mqtt_retry=102.0,
+            sqlite_path=sqlite_file,
+            heartbeat_path=hb_file,
+            pending_retry_records=retry_buffer,
+        )
+    assert last_read2 == 102.0
+    assert retry_buffer == []
+    assert db.get_pending_count(sqlite_path=sqlite_file) == 5
+
+
+# 27. Unconfirmed records & conflicting sensor values are never deleted or overwritten
+def test_unconfirmed_and_conflicting_records_preserved(tmp_path):
+    import database as db
+
+    sqlite_file = str(tmp_path / "conflict.db")
+    cloud = FakeCloudDB()
+    # Cloud already has LOC1 at 10:00:00 with temp=22.0
+    cloud.rows.append(
+        ("LOC1", "2026-12-26 10:00:00", "2026-12-26", "10:00:00", 22.0, 40.0, 400.0, 5.0, 8.0, 0.1)
+    )
+
+    # Local has LOC1 at same timestamp with DIFFERENT temp=29.5 (conflict)
+    db.insert_record(
+        {
+            "aq_name": "LOC1",
+            "dttm": "2026-12-26 10:00:00",
+            "parameters": {"temp": 29.5, "rh": 40.0, "co2": 400.0, "pm25": 5.0, "pm10": 8.0, "tvoc": 0.1},
+        },
+        sqlite_path=sqlite_file,
+    )
+    # Also insert an old unconfirmed synced=1 row
+    conn = db._connect_sqlite(sqlite_file)
+    conn.execute(
+        "INSERT INTO local_lightbridge_air_quality "
+        "(loc, dttm, dt, tm, temp, rh, co2, pm25, pm10, tvoc, synced) "
+        "VALUES ('OLD-UNCONFIRMED', '2020-01-01 00:00:00', '2020-01-01', '00:00:00', 21.0, 50.0, 450.0, 4.0, 7.0, 0.2, 1)"
+    )
+    conn.commit()
+    conn.close()
+
+    with patch("database.mysql.connector.connect", side_effect=cloud.connect):
+        ins, skip = db.sync_pending_to_cloud(
+            cloud_conn_params={"host": "x", "user": "u", "password": "p", "database": "d"},
+            sqlite_path=sqlite_file,
+        )
+
+    assert skip == 0
+    assert ins == 2  # Both conflicting LOC1 and requeued OLD-UNCONFIRMED were inserted, neither overwritten
+    assert len(cloud.rows) == 3
+    assert db.get_pending_count(sqlite_path=sqlite_file) == 0
+
+
+# 28. Bad record does not block valid records in the same batch
+def test_bad_record_isolated_valid_uploaded(tmp_path):
+    import database as db
+    import mysql.connector
+
+    sqlite_file = str(tmp_path / "bad_rec.db")
+    db.insert_records(
+        [
+            {
+                "aq_name": "VALID-1",
+                "dttm": "2026-12-26 10:00:00",
+                "parameters": {"temp": 22.0, "rh": 40.0, "co2": 400.0, "pm25": 5.0, "pm10": 8.0, "tvoc": 0.1},
+            },
+            {
+                "aq_name": "BAD-ROW",
+                "dttm": "2026-12-26 10:00:00",
+                "parameters": {"temp": 9999999.0, "rh": 40.0, "co2": 400.0, "pm25": 5.0, "pm10": 8.0, "tvoc": 0.1},
+            },
+            {
+                "aq_name": "VALID-2",
+                "dttm": "2026-12-26 10:00:00",
+                "parameters": {"temp": 23.0, "rh": 42.0, "co2": 410.0, "pm25": 6.0, "pm10": 9.0, "tvoc": 0.2},
+            },
+        ],
+        sqlite_path=sqlite_file,
+    )
+
+    uploaded_rows = []
+    pending_rows = []
+
+    class BadRecordCursor:
+        def __init__(self):
+            self._results = []
+
+        def execute(self, sql, params=()):
+            upper = sql.strip().upper()
+            if upper.startswith("SELECT LOC, DTTM"):
+                self._results = []
+            elif upper.startswith("INSERT"):
+                if params[0] == "BAD-ROW":
+                    raise mysql.connector.DataError("Out of range value for column 'temp'")
+                pending_rows.append(params)
+
+        def executemany(self, sql, seq):
+            raise mysql.connector.DataError("Out of range value for column 'temp'")
+
+        def fetchall(self):
+            return list(self._results)
+
+        def close(self):
+            pass
+
+    class BadRecordConn:
+        def cursor(self):
+            return BadRecordCursor()
+
+        def commit(self):
+            uploaded_rows.extend(pending_rows)
+            pending_rows.clear()
+
+        def rollback(self):
+            pending_rows.clear()
+
+        def close(self):
+            pass
+
+    with patch("database.mysql.connector.connect", return_value=BadRecordConn()):
+        ins, skip = db.sync_pending_to_cloud(
+            cloud_conn_params={"host": "x", "user": "u", "password": "p", "database": "d"},
+            sqlite_path=sqlite_file,
+            max_retries=1,
+            retry_delay=0.0,
+        )
+
+    assert ins == 2
+    assert [r[0] for r in uploaded_rows] == ["VALID-1", "VALID-2"]
+    conn = sqlite3.connect(sqlite_file)
+    remaining = conn.execute("SELECT loc, synced FROM local_lightbridge_air_quality").fetchall()
+    conn.close()
+    assert remaining == [("BAD-ROW", -1)]
