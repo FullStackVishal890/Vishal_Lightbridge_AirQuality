@@ -1,6 +1,6 @@
 """Main worker loop for Lightbridge Air Quality monitoring."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 import json
 import os
 import signal
@@ -38,6 +38,11 @@ def _handle_signal(signum: int, frame: Any) -> None:
     global _running
     _logger.info(f"Received signal {signum}; shutting down...")
     _running = False
+
+
+def _format_next_time(base_dt: datetime, interval_seconds: float) -> str:
+    """Return expected next update timestamp in IST formatted as YYYY-MM-DD HH:MM:SS."""
+    return (base_dt + timedelta(seconds=interval_seconds)).strftime("%Y-%m-%d %H:%M:%S")
 
 
 def write_heartbeat(heartbeat_path: str = HEARTBEAT_FILE) -> None:
@@ -217,11 +222,28 @@ def run_cycle(
                 saved = db.insert_records(records, sqlite_path=sqlite_path)
 
             if saved is not None:
-                if saved == 0:
-                    _logger.info("No valid readings to save to local SQLite.")
-                else:
-                    _logger.info(f"Saved {saved} reading(s) to local SQLite.")
                 last_read_time = now
+                received_dt = datetime.now(db.IST_TZ)
+                received_str = received_dt.strftime("%Y-%m-%d %H:%M:%S")
+                next_read_str = _format_next_time(received_dt, read_interval)
+                next_sync_remaining = max(0.0, sync_interval - (now - last_sync_time))
+                next_sync_str = _format_next_time(received_dt, next_sync_remaining)
+                if saved == 0:
+                    _logger.info(
+                        f"No valid readings received/saved to local SQLite at {received_str} IST. "
+                        f"Next data read expected at {next_read_str} IST "
+                        f"(in {int(read_interval)}s; last_read_time + reading_seconds={int(read_interval)}s). "
+                        f"Next cloud MySQL sync expected at {next_sync_str} IST "
+                        f"(in {int(next_sync_remaining)}s; upload_seconds={int(sync_interval)}s)."
+                    )
+                else:
+                    _logger.info(
+                        f"Data received and saved ({saved} reading(s)) to local SQLite at {received_str} IST. "
+                        f"Next data read expected at {next_read_str} IST "
+                        f"(in {int(read_interval)}s; last_read_time + reading_seconds={int(read_interval)}s). "
+                        f"Next cloud MySQL sync expected at {next_sync_str} IST "
+                        f"(in {int(next_sync_remaining)}s; upload_seconds={int(sync_interval)}s)."
+                    )
             else:
                 _rate_logger.error(
                     _logger,
@@ -238,7 +260,21 @@ def run_cycle(
             for device_type, data_sendable in all_payloads:
                 topic = device_type["mqtt_topic"]
                 if mqtt.publish(topic, json.dumps(data_sendable)):
-                    _logger.info(f"Published on-demand MQTT payload to '{topic}'.")
+                    mqtt_dt = datetime.now(db.IST_TZ)
+                    mqtt_str = mqtt_dt.strftime("%Y-%m-%d %H:%M:%S")
+                    next_read_remaining = (
+                        0.0
+                        if last_read_time is None
+                        else max(0.0, read_interval - (now - last_read_time))
+                    )
+                    next_read_str = _format_next_time(mqtt_dt, next_read_remaining)
+                    next_sync_remaining = max(0.0, sync_interval - (now - last_sync_time))
+                    next_sync_str = _format_next_time(mqtt_dt, next_sync_remaining)
+                    _logger.info(
+                        f"Published on-demand MQTT payload to '{topic}' at {mqtt_str} IST. "
+                        f"Next scheduled data read at {next_read_str} IST (in {int(next_read_remaining)}s); "
+                        f"next cloud MySQL sync at {next_sync_str} IST (in {int(next_sync_remaining)}s)."
+                    )
                 else:
                     _rate_logger.error(
                         _logger,
@@ -249,6 +285,14 @@ def run_cycle(
             gvl.sendMqttData = False
 
     if (now - last_sync_time) >= sync_interval:
+        sync_dt = datetime.now(db.IST_TZ)
+        sync_str = sync_dt.strftime("%Y-%m-%d %H:%M:%S")
+        next_sync_str = _format_next_time(sync_dt, sync_interval)
+        _logger.info(
+            f"Triggered cloud MySQL sync at {sync_str} IST. "
+            f"Next cloud MySQL sync expected at {next_sync_str} IST "
+            f"(in {int(sync_interval)}s; last_sync_time + upload_seconds={int(sync_interval)}s)."
+        )
         if sync_worker is not None:
             sync_worker.trigger()
         else:
@@ -291,14 +335,14 @@ def main() -> int:
         sync_worker.start()
 
         last_read_time: Optional[float] = None
-        pending_on_startup = db.get_pending_count(sqlite_path=sqlite_path)
-        last_sync_time = (
-            time.monotonic() - CLOUD_SYNC_INTERVAL_SECONDS
-            if pending_on_startup > 0
-            else time.monotonic()
-        )
+        last_sync_time = time.monotonic() - CLOUD_SYNC_INTERVAL_SECONDS
         last_mqtt_retry = time.monotonic()
         pending_retry_records: List[Dict[str, Any]] = []
+        _logger.info(
+            f"Timing configuration: reading_seconds={int(READ_INTERVAL_SECONDS)}s, "
+            f"upload_seconds={int(CLOUD_SYNC_INTERVAL_SECONDS)}s, "
+            f"mqtt_retry_seconds={int(MQTT_RETRY_INTERVAL_SECONDS)}s."
+        )
 
         while _running:
             try:

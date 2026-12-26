@@ -551,6 +551,28 @@ def sync_pending_to_cloud(
             except mysql.connector.Error:
                 pass
 
+            try:
+                cloud_cursor.execute(
+                    f"""
+                    CREATE TABLE IF NOT EXISTS {cloud_table} (
+                        id INT AUTO_INCREMENT PRIMARY KEY,
+                        loc VARCHAR(255) NOT NULL,
+                        dttm DATETIME NOT NULL,
+                        dt DATE NOT NULL,
+                        tm TIME NOT NULL,
+                        temp DOUBLE NULL,
+                        rh DOUBLE NULL,
+                        co2 DOUBLE NULL,
+                        pm25 DOUBLE NULL,
+                        pm10 DOUBLE NULL,
+                        tvoc DOUBLE NULL
+                    )
+                    """
+                )
+                cloud_conn.commit()
+            except mysql.connector.Error:
+                pass
+
             ensure_cloud_index(cloud_cursor, cloud_conn)
 
             if legacy_synced_count > 0:
@@ -693,7 +715,7 @@ def sync_pending_to_cloud(
                 recovery_message="Cloud database sync recovered.",
             )
             _logger.info(
-                f"Cloud sync complete: {total_inserted} uploaded, "
+                f"Cloud sync complete at {now_ist_str()} IST: {total_inserted} uploaded to MySQL, "
                 f"{total_skipped} deduplicated and cleared, "
                 f"{remaining_pending} pending in SQLite."
             )

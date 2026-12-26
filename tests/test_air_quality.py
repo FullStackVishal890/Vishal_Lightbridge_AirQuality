@@ -1092,3 +1092,92 @@ def test_bad_record_isolated_valid_uploaded(tmp_path):
     remaining = conn.execute("SELECT loc, synced FROM local_lightbridge_air_quality").fetchall()
     conn.close()
     assert remaining == [("BAD-ROW", -1)]
+
+
+# 24. Detailed timing logs and cloud table creation
+def test_detailed_timing_logs_and_cloud_table_creation(tmp_path, caplog):
+    import logging
+    import database as db
+    import main
+
+    sqlite_file = str(tmp_path / "timing.db")
+    hb_file = str(tmp_path / "heartbeat.txt")
+
+    with caplog.at_level(logging.INFO, logger="lightbridge"), \
+         patch("main.plc.read_controller_items", return_value=[{"aq_id": "aq1", "aq_name": "LOC1", "dttm": "2026-12-26 12:00:00", "parameters": {"temp": 22.0, "rh": 40.0, "co2": 400.0, "pm25": 5.0, "pm10": 8.0, "tvoc": 0.1}}]), \
+         patch("main.db.sync_pending_to_cloud") as mock_sync, \
+         patch("main.mqtt.ensure_connected"):
+        last_read, last_sync, _ = main.run_cycle(
+            now=1800.0,
+            last_read_time=None,
+            last_sync_time=0.0,
+            last_mqtt_retry=1800.0,
+            read_interval=600.0,
+            sync_interval=1800.0,
+            sqlite_path=sqlite_file,
+            heartbeat_path=hb_file,
+        )
+        assert last_read == 1800.0
+        assert last_sync == 1800.0
+        assert mock_sync.call_count == 1
+
+    messages = [rec.getMessage() for rec in caplog.records]
+    assert any(
+        "Data received and saved" in m
+        and "Next data read expected at" in m
+        and "reading_seconds=600s" in m
+        and "upload_seconds=1800s" in m
+        for m in messages
+    )
+    assert any(
+        "Triggered cloud MySQL sync at" in m
+        and "Next cloud MySQL sync expected at" in m
+        and "upload_seconds=1800s" in m
+        for m in messages
+    )
+
+    executed_sql = []
+
+    class TableCheckCursor:
+        def execute(self, sql, params=()):
+            executed_sql.append(sql.strip().upper())
+            if sql.strip().upper().startswith("SELECT LOC, DTTM"):
+                self._results = []
+            elif sql.strip().upper().startswith("SHOW INDEX"):
+                self._results = [("t", 1, "idx", 1, "loc"), ("t", 1, "idx", 2, "dttm")]
+            else:
+                self._results = []
+
+        def executemany(self, sql, seq):
+            executed_sql.append(sql.strip().upper())
+
+        def fetchall(self):
+            return list(getattr(self, "_results", []))
+
+        def close(self):
+            pass
+
+    class TableCheckConn:
+        def cursor(self):
+            return TableCheckCursor()
+
+        def commit(self):
+            pass
+
+        def rollback(self):
+            pass
+
+        def close(self):
+            pass
+
+    with patch("database.mysql.connector.connect", return_value=TableCheckConn()):
+        ins, skip = db.sync_pending_to_cloud(
+            cloud_conn_params={"host": "x", "user": "u", "password": "p", "database": "d"},
+            sqlite_path=sqlite_file,
+            max_retries=1,
+            retry_delay=0.0,
+        )
+
+    assert ins == 1
+    assert skip == 0
+    assert any("CREATE TABLE IF NOT EXISTS LIGHTBRIDGE_AIR_QUALITY" in s for s in executed_sql)
