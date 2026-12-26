@@ -1,0 +1,20 @@
+# Environment and secrets
+.env
+*.env.bak
+*backup*/
+
+# Logs
+logs/
+*.log
+
+# Local SQLite databases and runtime state
+data/*.db
+data/*.db-wal
+data/*.db-shm
+data/*.pid
+data/heartbeat.txt
+
+# Python caches
+__pycache__/
+*.py[cod]
+.pytest_cache/

@@ -1,16 +1,7 @@
 {
   "database": {
-    "host": "CHANGE_ME",
-    "user": "CHANGE_ME",
-    "password": "CHANGE_ME",
-    "database": "CHANGE_ME"
-  },
-  "mqtt": {
-    "server_url": "CHANGE_ME",
-    "port": 1883,
-    "user": "CHANGE_ME",
-    "pass": "CHANGE_ME",
-    "use_tls": false
+    "table": "lightbridge_air_quality",
+    "alerts_table": "lightbridge_air_quality_alert"
   },
   "plc": {
     "controller_port": 851,
@@ -56,16 +47,8 @@
     "backup_count": 5,
     "error_cooldown_seconds": 300
   },
-  "local_mysql_migration": {
-    "host": "localhost",
-    "user": "root",
-    "password": "CHANGE_ME",
-    "database": "lightbridge_db"
-  },
   "aws_sync_database": {
-    "host": "CHANGE_ME",
-    "user": "CHANGE_ME",
-    "password": "CHANGE_ME",
-    "database": "CHANGE_ME"
+    "table": "lightbridge_air_quality",
+    "alerts_table": "lightbridge_air_quality_alert"
   }
 }

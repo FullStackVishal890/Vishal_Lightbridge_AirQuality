@@ -2,15 +2,46 @@
 
 import json
 import os
+import sys
 from typing import Any, Dict, List, Optional
+
+from dotenv import load_dotenv
 
 
 class ConfigError(Exception):
-    """Raised when config.json is missing, unreadable, or invalid."""
+    """Raised when config.json or required environment variables are missing or invalid."""
 
 
 PROJECT_DIR = os.path.dirname(os.path.abspath(__file__))
 PARENT_DIR = os.path.dirname(PROJECT_DIR)
+APP_DIR = (
+    os.path.dirname(os.path.abspath(sys.executable))
+    if getattr(sys, "frozen", False)
+    else PROJECT_DIR
+)
+
+_env_loaded = False
+
+
+def load_env_once(env_path: Optional[str] = None) -> str:
+    """Load .env from the application's own folder once, without overriding system env vars."""
+    global _env_loaded
+    target = env_path or os.path.join(APP_DIR, ".env")
+    if not _env_loaded or env_path is not None:
+        if os.path.isfile(target):
+            load_dotenv(
+                dotenv_path=target,
+                encoding="utf-8",
+                interpolate=False,
+                override=False,
+            )
+        if env_path is None:
+            _env_loaded = True
+    return target
+
+
+# Load .env early, before any configuration value is read.
+load_env_once()
 
 
 def resolve_config_path(explicit_path: Optional[str] = None) -> str:
@@ -29,7 +60,7 @@ def resolve_config_path(explicit_path: Optional[str] = None) -> str:
     except OSError:
         pass
 
-    local_path = os.path.join(PROJECT_DIR, "config.json")
+    local_path = os.path.join(APP_DIR, "config.json")
     try:
         if os.path.isfile(local_path):
             return local_path
@@ -37,6 +68,75 @@ def resolve_config_path(explicit_path: Optional[str] = None) -> str:
         pass
 
     return local_path
+
+
+def _parse_int(raw: Any, var_name: str, errors: List[str]) -> Optional[int]:
+    """Parse an integer value explicitly, rejecting booleans and non-numeric strings."""
+    if isinstance(raw, bool):
+        errors.append(f"invalid integer for '{var_name}'")
+        return None
+    if isinstance(raw, int):
+        return raw
+    try:
+        return int(str(raw).strip())
+    except (TypeError, ValueError):
+        errors.append(f"invalid integer for '{var_name}'")
+        return None
+
+
+def _parse_bool(raw: Any, var_name: str, errors: List[str]) -> Optional[bool]:
+    """Parse a boolean explicitly so 'false' never evaluates to True."""
+    if isinstance(raw, bool):
+        return raw
+    text = str(raw).strip().lower()
+    if text in ("true", "1", "yes", "on"):
+        return True
+    if text in ("false", "0", "no", "off"):
+        return False
+    errors.append(f"invalid boolean for '{var_name}' (expected true/false)")
+    return None
+
+
+def _apply_env_section(
+    data: Dict[str, Any],
+    section_name: str,
+    mapping: Dict[str, tuple],
+    errors: List[str],
+    required: bool = True,
+) -> None:
+    """Populate missing keys in data[section_name] from environment variables."""
+    section = data.get(section_name)
+    if section is None:
+        if not required and not any(os.environ.get(spec[0]) for spec in mapping.values()):
+            return
+        section = {}
+        data[section_name] = section
+    elif not isinstance(section, dict):
+        errors.append(f"missing or invalid object '{section_name}'")
+        return
+
+    for json_key, (env_var, val_type, is_required, default_val) in mapping.items():
+        if json_key in section and section[json_key] not in (None, ""):
+            continue
+        raw = os.environ.get(env_var)
+        if raw is None or not raw.strip():
+            if default_val is not None:
+                section[json_key] = default_val
+            elif is_required:
+                errors.append(f"missing required environment variable '{env_var}'")
+            continue
+
+        val = raw.strip()
+        if val_type is int:
+            parsed_int = _parse_int(val, env_var, errors)
+            if parsed_int is not None:
+                section[json_key] = parsed_int
+        elif val_type is bool:
+            parsed_bool = _parse_bool(val, env_var, errors)
+            if parsed_bool is not None:
+                section[json_key] = parsed_bool
+        else:
+            section[json_key] = val
 
 
 def _validate_keys(
@@ -65,6 +165,8 @@ def _validate_keys(
             errors.append(f"invalid type for '{section_name}.{key}' (expected int)")
         elif expected_type is int and section_name == "intervals" and section[key] <= 0:
             errors.append(f"'{section_name}.{key}' must be > 0")
+        elif expected_type is bool and not isinstance(section[key], bool):
+            errors.append(f"invalid type for '{section_name}.{key}' (expected bool)")
         elif expected_type is not int and not isinstance(section[key], expected_type):
             errors.append(
                 f"invalid type for '{section_name}.{key}' (expected {expected_type.__name__})"
@@ -72,7 +174,8 @@ def _validate_keys(
 
 
 def load_config(config_path: Optional[str] = None) -> Dict[str, Any]:
-    """Load and validate config.json, raising ConfigError listing every missing/invalid key."""
+    """Load .env and config.json, validate all settings, and raise ConfigError on failure."""
+    load_env_once()
     path = resolve_config_path(config_path)
     if not os.path.isfile(path):
         raise ConfigError(
@@ -94,24 +197,83 @@ def load_config(config_path: Optional[str] = None) -> Dict[str, Any]:
         raise ConfigError(f"Invalid config.json at '{path}': root must be a JSON object.")
 
     errors: List[str] = []
-    _validate_keys(
-        data,
-        "database",
-        {"host": str, "user": str, "password": str, "database": str},
-        errors,
-    )
+    default_cfg_path = os.path.abspath(os.path.join(APP_DIR, "config.json"))
+    use_env_overlay = config_path is None or os.path.abspath(path) == default_cfg_path
+
+    if use_env_overlay:
+        _apply_env_section(
+            data,
+            "database",
+            {
+                "host": ("DB_HOST", str, True, None),
+                "port": ("DB_PORT", int, False, 3306),
+                "user": ("DB_USER", str, True, None),
+                "password": ("DB_PASSWORD", str, True, None),
+                "database": ("DB_NAME", str, True, None),
+            },
+            errors,
+            required=True,
+        )
+        _apply_env_section(
+            data,
+            "mqtt",
+            {
+                "server_url": ("MQTT_BROKER", str, True, None),
+                "port": ("MQTT_PORT", int, True, None),
+                "user": ("MQTT_USERNAME", str, True, None),
+                "pass": ("MQTT_PASSWORD", str, True, None),
+                "use_tls": ("MQTT_USE_TLS", bool, False, False),
+            },
+            errors,
+            required=True,
+        )
+        _apply_env_section(
+            data,
+            "local_mysql_migration",
+            {
+                "host": ("LOCAL_MYSQL_HOST", str, False, None),
+                "port": ("LOCAL_MYSQL_PORT", int, False, None),
+                "user": ("LOCAL_MYSQL_USER", str, False, None),
+                "password": ("LOCAL_MYSQL_PASSWORD", str, False, None),
+                "database": ("LOCAL_MYSQL_DB", str, False, None),
+            },
+            errors,
+            required=False,
+        )
+        _apply_env_section(
+            data,
+            "aws_sync_database",
+            {
+                "host": ("AWS_SYNC_DB_HOST", str, False, None),
+                "port": ("AWS_SYNC_DB_PORT", int, False, None),
+                "user": ("AWS_SYNC_DB_USER", str, False, None),
+                "password": ("AWS_SYNC_DB_PASSWORD", str, False, None),
+                "database": ("AWS_SYNC_DB_NAME", str, False, None),
+            },
+            errors,
+            required=False,
+        )
+
+    if not use_env_overlay or (isinstance(data.get("database"), dict) and not errors):
+        _validate_keys(
+            data,
+            "database",
+            {"host": str, "user": str, "password": str, "database": str},
+            errors,
+        )
     if isinstance(data.get("database"), dict):
         for opt_key in ("table", "alerts_table"):
             if opt_key in data["database"]:
                 val = data["database"][opt_key]
                 if not isinstance(val, str) or not val.strip():
                     errors.append(f"invalid or empty 'database.{opt_key}'")
-    _validate_keys(
-        data,
-        "mqtt",
-        {"server_url": str, "port": int, "user": str, "pass": str},
-        errors,
-    )
+    if not use_env_overlay or (isinstance(data.get("mqtt"), dict) and not errors):
+        _validate_keys(
+            data,
+            "mqtt",
+            {"server_url": str, "port": int, "user": str, "pass": str},
+            errors,
+        )
 
     if "intervals" in data:
         _validate_keys(
@@ -137,6 +299,6 @@ def load_config(config_path: Optional[str] = None) -> Dict[str, Any]:
         _validate_keys(data, "plc", {"controller_port": int}, errors)
 
     if errors:
-        raise ConfigError(f"Invalid config.json ({path}): " + "; ".join(errors))
+        raise ConfigError(f"Invalid configuration ({path}): " + "; ".join(errors))
 
     return data

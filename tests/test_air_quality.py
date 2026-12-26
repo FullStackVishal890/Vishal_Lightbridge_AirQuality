@@ -1297,3 +1297,91 @@ def test_config_tables_and_alerts_end_to_end(tmp_path):
          patch("database.mysql.connector.connect", return_value=AlertConn()):
         rc = main.run_test_alert(sqlite_path=sqlite_file)
     assert rc == 0
+
+
+# 26. .env loading: special chars, system env priority, explicit bool/int, missing var error
+def test_dotenv_loading_and_validation(tmp_path, monkeypatch):
+    import config_loader
+
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "\n".join(
+            [
+                "DB_HOST=env-db-host",
+                "DB_PORT=3307",
+                "DB_USER=env_user",
+                "DB_PASSWORD='Pass#123$word'",
+                "DB_NAME=env_db",
+                "MQTT_BROKER=env-mqtt-host",
+                "MQTT_PORT=1883",
+                "MQTT_USERNAME=env_mqtt_user",
+                "MQTT_PASSWORD='Mqtt#Pass$1'",
+                "MQTT_USE_TLS=false",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    cfg_file = tmp_path / "config.json"
+    cfg_file.write_text(
+        json.dumps({"database": {"table": "t_aq"}, "mqtt": {}}),
+        encoding="utf-8",
+    )
+
+    env_keys = [
+        "DB_HOST", "DB_PORT", "DB_USER", "DB_PASSWORD", "DB_NAME",
+        "MQTT_BROKER", "MQTT_PORT", "MQTT_USERNAME", "MQTT_PASSWORD", "MQTT_USE_TLS",
+        "LIGHTBRIDGE_CONFIG_PATH",
+    ]
+    for k in env_keys:
+        monkeypatch.delenv(k, raising=False)
+
+    # System env var takes priority over .env
+    monkeypatch.setenv("DB_HOST", "system-override-host")
+    monkeypatch.setattr(config_loader, "APP_DIR", str(tmp_path))
+    monkeypatch.setattr(config_loader, "_env_loaded", False)
+
+    loaded = config_loader.load_config(str(cfg_file))
+    assert loaded["database"]["host"] == "system-override-host"
+    assert loaded["database"]["port"] == 3307
+    assert loaded["database"]["password"] == "Pass#123$word"
+    assert loaded["mqtt"]["use_tls"] is False
+    assert loaded["mqtt"]["port"] == 1883
+
+    # Missing required env var raises ConfigError naming the var without secret values
+    monkeypatch.delenv("DB_PASSWORD", raising=False)
+    env_file.write_text(
+        "\n".join(
+            [
+                "DB_HOST=env-db-host",
+                "DB_USER=env_user",
+                "DB_NAME=env_db",
+                "MQTT_BROKER=env-mqtt-host",
+                "MQTT_PORT=1883",
+                "MQTT_USERNAME=env_mqtt_user",
+                "MQTT_PASSWORD='Mqtt#Pass$1'",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(config_loader, "_env_loaded", False)
+    with pytest.raises(config_loader.ConfigError) as exc_info:
+        config_loader.load_config(str(cfg_file))
+    msg = str(exc_info.value)
+    assert "DB_PASSWORD" in msg
+    assert "Mqtt#Pass$1" not in msg
+
+
+# 27. Supervisor stops safely on exit_code == 2 (ConfigError) instead of looping
+def test_supervisor_stops_on_config_error():
+    from supervisor import WorkerSupervisor
+
+    sup = WorkerSupervisor(poll_interval=0.01, restart_delay=0.01)
+    mock_proc = MagicMock()
+    mock_proc.poll.return_value = 2
+    sup.process = mock_proc
+    sup.process_start_time = time.time()
+
+    result = sup.check_once()
+    assert result == "config_error"
+    assert sup.running is False
+    assert sup.restart_count == 0

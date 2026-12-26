@@ -123,17 +123,18 @@ class WorkerSupervisor:
 
         exit_code = self.process.poll()
         if exit_code is not None:
-            delay = self._compute_restart_delay(uptime, exit_code=exit_code)
             if exit_code == 2:
-                _logger.error(
-                    f"Worker exited with configuration error (code 2); "
-                    f"backing off {delay:.1f}s before restart (rapid_restarts={self.consecutive_rapid_restarts})."
+                _logger.critical(
+                    "Worker exited with configuration error (code 2); "
+                    "stopping supervisor instead of restarting."
                 )
-            else:
-                _logger.error(
-                    f"Worker exited unexpectedly with code {exit_code}; "
-                    f"restarting in {delay:.1f}s (rapid_restarts={self.consecutive_rapid_restarts})..."
-                )
+                self.running = False
+                return "config_error"
+            delay = self._compute_restart_delay(uptime, exit_code=exit_code)
+            _logger.error(
+                f"Worker exited unexpectedly with code {exit_code}; "
+                f"restarting in {delay:.1f}s (rapid_restarts={self.consecutive_rapid_restarts})..."
+            )
             time.sleep(delay)
             if not self.running:
                 return "crashed"
@@ -194,7 +195,11 @@ def main() -> int:
     signal.signal(signal.SIGTERM, _on_signal)
 
     try:
+        load_config()
         return sup.run()
+    except ConfigError as exc:
+        _logger.critical(f"Configuration error: {exc}")
+        return 2
     finally:
         lock.release()
 
