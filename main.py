@@ -297,7 +297,11 @@ def main() -> int:
     """Entry point for the Lightbridge Air Quality worker."""
     lock = SingleInstanceLock("LightbridgeAirQualityWorker")
     if not lock.acquire():
-        _logger.error("Another instance of Lightbridge Air Quality worker is already running.")
+        _logger.error(
+            "Another instance of Lightbridge Air Quality worker is already running "
+            "(stop the existing 'LightbridgeAirQualitySupervisor' scheduled task or "
+            "existing python process running main.py/supervisor.py before starting a new one)."
+        )
         return 1
 
     signal.signal(signal.SIGINT, _handle_signal)

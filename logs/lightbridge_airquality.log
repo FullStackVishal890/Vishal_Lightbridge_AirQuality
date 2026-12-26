@@ -3499,3 +3499,131 @@
 2026-12-26 12:47:19 | INFO | lightbridge.main | - | [2026-12-26 12:47:19 IST] SYNC TRIG | next sync: 2026-12-26 13:17:19 IST (every 1800s, intervals.upload_seconds)
 2026-12-26 12:47:19 | INFO | lightbridge.database | - | Starting cloud sync attempt 1/1: 5 pending row(s) in SQLite.
 2026-12-26 12:47:19 | INFO | lightbridge.database | - | [2026-12-26 12:47:19 IST] MYSQL OK  1 rows (dedup=4, pending=0) | next sync: 2026-12-26 13:17:19 IST (every 1800s, intervals.upload_seconds)
+2026-12-26 13:00:54 | INFO | lightbridge.gvl | - | Configuration loaded successfully from C:\Users\user\AppData\Local\Temp\pytest-of-user\pytest-47\cfg0\config.json
+2026-12-26 13:00:54 | ERROR | lightbridge.plc | - | Controller 192.168.20.52.1.1 unreachable on startup: PLC 1 offline
+2026-12-26 13:00:54 | INFO | lightbridge.plc | - | Controller 192.168.20.63.1.1 available=True
+2026-12-26 13:00:54 | INFO | lightbridge.plc | - | Controller 192.168.20.66.1.1 available=True
+2026-12-26 13:00:54 | INFO | lightbridge.plc | - | Controller 192.168.20.67.1.1 available=True
+2026-12-26 13:00:54 | INFO | lightbridge.plc | - | Controller 192.168.20.51.1.1 available=True
+2026-12-26 13:00:54 | ERROR | lightbridge.plc | - | Unable to connect to PLC 192.168.20.52.1.1: PLC 1 offline
+2026-12-26 13:00:54 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.gnd_co2: CO2 sensor read timeout
+2026-12-26 13:00:54 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.gnd_ll_co2: CO2 sensor read timeout
+2026-12-26 13:00:54 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor2_co2: CO2 sensor read timeout
+2026-12-26 13:00:54 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor4_co2: CO2 sensor read timeout
+2026-12-26 13:00:54 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor6_co2: CO2 sensor read timeout
+2026-12-26 13:00:54 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor8_co2: CO2 sensor read timeout
+2026-12-26 13:00:54 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor3_co2: CO2 sensor read timeout
+2026-12-26 13:00:54 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor5_co2: CO2 sensor read timeout
+2026-12-26 13:00:54 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor7_co2: CO2 sensor read timeout
+2026-12-26 13:00:54 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor9_co2: CO2 sensor read timeout
+2026-12-26 13:00:54 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor10_co2: CO2 sensor read timeout
+2026-12-26 13:00:54 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor11_co2: CO2 sensor read timeout
+2026-12-26 13:00:54 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor12_co2: CO2 sensor read timeout
+2026-12-26 13:00:54 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor13_co2: CO2 sensor read timeout
+2026-12-26 13:00:54 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor14_co2: CO2 sensor read timeout
+2026-12-26 13:00:54 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor15_co2: CO2 sensor read timeout
+2026-12-26 13:00:54 | ERROR | lightbridge.plc | - | Controller 192.168.20.52.1.1 unreachable on startup: All offline
+2026-12-26 13:00:54 | ERROR | lightbridge.plc | - | Controller 192.168.20.63.1.1 unreachable on startup: All offline
+2026-12-26 13:00:54 | ERROR | lightbridge.plc | - | Controller 192.168.20.67.1.1 unreachable on startup: All offline
+2026-12-26 13:00:54 | ERROR | lightbridge.plc | - | Controller 192.168.20.66.1.1 unreachable on startup: All offline
+2026-12-26 13:00:54 | ERROR | lightbridge.plc | - | Controller 192.168.20.51.1.1 unreachable on startup: All offline
+2026-12-26 13:00:54 | INFO | lightbridge.database | - | Starting cloud sync attempt 1/3: 1 pending row(s) in SQLite.
+2026-12-26 13:00:54 | ERROR | lightbridge.database | - | [2026-12-26 13:00:54 IST] MYSQL FAIL attempt 1/3 (1 pending): Error(-1, 'Simulated internet down', None) | next retry: 2026-12-26 13:00:56 IST (in 2s, retry_delay*attempt)
+2026-12-26 13:00:56 | INFO | lightbridge.database | - | Starting cloud sync attempt 2/3: 1 pending row(s) in SQLite.
+2026-12-26 13:00:56 | ERROR | lightbridge.database | - | [2026-12-26 13:00:56 IST] MYSQL FAIL attempt 2/3 (1 pending): Error(-1, 'Simulated internet down', None) | next retry: 2026-12-26 13:01:00 IST (in 4s, retry_delay*attempt)
+2026-12-26 13:01:00 | INFO | lightbridge.database | - | Starting cloud sync attempt 3/3: 1 pending row(s) in SQLite.
+2026-12-26 13:01:00 | ERROR | lightbridge.database | - | [2026-12-26 13:01:00 IST] MYSQL FAIL attempt 3/3 (1 pending): Error(-1, 'Simulated internet down', None) | next sync: 2026-12-26 13:31:00 IST (every 1800s, intervals.upload_seconds)
+2026-12-26 13:01:00 | INFO | lightbridge.database | - | Starting cloud sync attempt 1/3: 2 pending row(s) in SQLite.
+2026-12-26 13:01:00 | INFO | lightbridge.database | - | Created composite index idx_lightbridge_air_quality_loc_dttm on lightbridge_air_quality (loc, dttm).
+2026-12-26 13:01:00 | INFO | lightbridge.database | - | [2026-12-26 13:01:00 IST] MYSQL OK  1 rows (dedup=1, pending=0) | next sync: 2026-12-26 13:31:00 IST (every 1800s, intervals.upload_seconds)
+2026-12-26 13:01:00 | INFO | lightbridge.main | - | [2026-12-26 13:01:00 IST] RECEIVED  PLC (5 rows) | next expected: 2026-12-26 13:11:00 IST (every 600s, intervals.reading_seconds)
+2026-12-26 13:01:00 | INFO | lightbridge.main | - | [2026-12-26 13:01:00 IST] LOCAL OK  5 rows | next save: 2026-12-26 13:11:00 IST (every 600s, intervals.reading_seconds)
+2026-12-26 13:01:00 | INFO | lightbridge.main | - | [2026-12-26 13:01:00 IST] RECEIVED  PLC (5 rows) | next expected: 2026-12-26 13:11:00 IST (every 600s, intervals.reading_seconds)
+2026-12-26 13:01:00 | INFO | lightbridge.main | - | [2026-12-26 13:01:00 IST] LOCAL OK  5 rows | next save: 2026-12-26 13:11:00 IST (every 600s, intervals.reading_seconds)
+2026-12-26 13:01:01 | INFO | lightbridge.main | - | [2026-12-26 13:01:01 IST] RECEIVED  PLC (5 rows) | next expected: 2026-12-26 13:11:01 IST (every 600s, intervals.reading_seconds)
+2026-12-26 13:01:01 | INFO | lightbridge.main | - | [2026-12-26 13:01:01 IST] LOCAL OK  5 rows | next save: 2026-12-26 13:11:01 IST (every 600s, intervals.reading_seconds)
+2026-12-26 13:01:01 | INFO | lightbridge.main | - | [2026-12-26 13:01:01 IST] SYNC TRIG | next sync: 2026-12-26 13:31:01 IST (every 1800s, intervals.upload_seconds)
+2026-12-26 13:01:01 | INFO | lightbridge.mqtt | - | MQTT connect initiated to mock-mqtt-host:1883
+2026-12-26 13:01:01 | ERROR | lightbridge.mqtt | - | Ignoring unsupported/disabled MQTT topic 'octopus-fan-command' (read-only mode).
+2026-12-26 13:01:01 | ERROR | lightbridge.mqtt | - | Ignoring unsupported/disabled MQTT topic 'quantumPeripheralLightsCommand' (read-only mode).
+2026-12-26 13:01:01 | INFO | lightbridge.mqtt | - | Received on-demand data request from MQTT client.
+2026-12-26 13:01:01 | ERROR | lightbridge.mqtt | - | MQTT publish skipped on 'lightbridgeAirQuality': broker not connected.
+2026-12-26 13:01:01 | ERROR | lightbridge.test | PLC1 | same error
+2026-12-26 13:01:01 | INFO | lightbridge.test | PLC1 | recovered (after 1 suppressed error(s))
+2026-12-26 13:01:01 | INFO | lightbridge.supervisor | - | Started worker PID=14124: C:\Program Files\Python314\python.exe -c import sys; sys.exit(1)
+2026-12-26 13:01:01 | ERROR | lightbridge.supervisor | - | Worker exited unexpectedly with code 1; restarting in 0.1s (rapid_restarts=1)...
+2026-12-26 13:01:01 | INFO | lightbridge.supervisor | - | Started worker PID=12360: C:\Program Files\Python314\python.exe -c import sys; sys.exit(1)
+2026-12-26 13:01:01 | INFO | lightbridge.supervisor | - | Started worker PID=10704: C:\Program Files\Python314\python.exe -c import time; time.sleep(60)
+2026-12-26 13:01:01 | ERROR | lightbridge.supervisor | - | Worker heartbeat stale (age=Nones > 0.3s); killing frozen worker and restarting in 0.1s...
+2026-12-26 13:01:01 | INFO | lightbridge.supervisor | - | Started worker PID=14228: C:\Program Files\Python314\python.exe -c import time; time.sleep(60)
+2026-12-26 13:01:01 | INFO | lightbridge.database | - | Legacy local MySQL migration complete: 1 migrated, 1 skipped.
+2026-12-26 13:01:01 | INFO | lightbridge.web_service | - | Connecting to AWS for zone data (client=15, location=7, zone=11)...
+2026-12-26 13:01:01 | WARNING | lightbridge.web_service | - | No data available from the AWS server.
+2026-12-26 13:01:01 | INFO | lightbridge.plc | - | Controller 192.168.20.52.1.1 connection recovered.
+2026-12-26 13:01:01 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_temp: Sensor disconnected
+2026-12-26 13:01:01 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_rh: Sensor disconnected
+2026-12-26 13:01:01 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_co2: Sensor disconnected
+2026-12-26 13:01:01 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_pm25: Sensor disconnected
+2026-12-26 13:01:01 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_pm10: Sensor disconnected
+2026-12-26 13:01:01 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_tvoc: Sensor disconnected
+2026-12-26 13:01:01 | ERROR | lightbridge.plc | - | All sensor parameters failed for FLOOR GROUND CRISIL; skipping empty reading.
+2026-12-26 13:01:02 | INFO | lightbridge.database | - | Starting cloud sync attempt 1/3: 60 pending row(s) in SQLite.
+2026-12-26 13:01:02 | INFO | lightbridge.database | - | [2026-12-26 13:01:02 IST] MYSQL OK  60 rows (dedup=0, pending=0) | next sync: 2026-12-26 13:31:02 IST (every 1800s, intervals.upload_seconds)
+2026-12-26 13:01:02 | INFO | lightbridge.database | - | Starting cloud sync attempt 1/3: 1250 pending row(s) in SQLite.
+2026-12-26 13:01:02 | WARNING | lightbridge.database | - | SQLite unsynced backlog is growing (1250 pending row(s)); keeping all unsynced rows until cloud sync succeeds.
+2026-12-26 13:01:02 | ERROR | lightbridge.database | - | [2026-12-26 13:01:02 IST] MYSQL FAIL attempt 1/3 (1250 pending): Error(-1, 'Simulated commit failure', None) | next retry: 2026-12-26 13:01:04 IST (in 2s, retry_delay*attempt)
+2026-12-26 13:01:04 | INFO | lightbridge.database | - | Starting cloud sync attempt 2/3: 1250 pending row(s) in SQLite.
+2026-12-26 13:01:04 | WARNING | lightbridge.database | - | SQLite unsynced backlog is growing (1250 pending row(s)); keeping all unsynced rows until cloud sync succeeds.
+2026-12-26 13:01:04 | ERROR | lightbridge.database | - | [2026-12-26 13:01:04 IST] MYSQL FAIL attempt 2/3 (1250 pending): Error(-1, 'Simulated commit failure', None) | next retry: 2026-12-26 13:01:08 IST (in 4s, retry_delay*attempt)
+2026-12-26 13:01:08 | INFO | lightbridge.database | - | Starting cloud sync attempt 3/3: 1250 pending row(s) in SQLite.
+2026-12-26 13:01:08 | WARNING | lightbridge.database | - | SQLite unsynced backlog is growing (1250 pending row(s)); keeping all unsynced rows until cloud sync succeeds.
+2026-12-26 13:01:08 | ERROR | lightbridge.database | - | [2026-12-26 13:01:08 IST] MYSQL FAIL attempt 3/3 (1250 pending): Error(-1, 'Simulated commit failure', None) | next sync: 2026-12-26 13:31:08 IST (every 1800s, intervals.upload_seconds)
+2026-12-26 13:01:08 | INFO | lightbridge.database | - | Starting cloud sync attempt 1/3: 1250 pending row(s) in SQLite.
+2026-12-26 13:01:08 | WARNING | lightbridge.database | - | SQLite unsynced backlog is growing (1250 pending row(s)); keeping all unsynced rows until cloud sync succeeds.
+2026-12-26 13:01:08 | ERROR | lightbridge.database | - | [2026-12-26 13:01:08 IST] MYSQL FAIL attempt 1/3 (1250 pending): Error('Simulated crash before SQLite delete') | next retry: 2026-12-26 13:01:10 IST (in 2s, retry_delay*attempt)
+2026-12-26 13:01:10 | INFO | lightbridge.database | - | Starting cloud sync attempt 2/3: 1250 pending row(s) in SQLite.
+2026-12-26 13:01:10 | WARNING | lightbridge.database | - | SQLite unsynced backlog is growing (1250 pending row(s)); keeping all unsynced rows until cloud sync succeeds.
+2026-12-26 13:01:10 | ERROR | lightbridge.database | - | [2026-12-26 13:01:10 IST] MYSQL FAIL attempt 2/3 (1250 pending): Error('Simulated crash before SQLite delete') | next retry: 2026-12-26 13:01:14 IST (in 4s, retry_delay*attempt)
+2026-12-26 13:01:14 | INFO | lightbridge.database | - | Starting cloud sync attempt 3/3: 1250 pending row(s) in SQLite.
+2026-12-26 13:01:14 | WARNING | lightbridge.database | - | SQLite unsynced backlog is growing (1250 pending row(s)); keeping all unsynced rows until cloud sync succeeds.
+2026-12-26 13:01:14 | ERROR | lightbridge.database | - | [2026-12-26 13:01:14 IST] MYSQL FAIL attempt 3/3 (1250 pending): Error('Simulated crash before SQLite delete') | next sync: 2026-12-26 13:31:14 IST (every 1800s, intervals.upload_seconds)
+2026-12-26 13:01:14 | INFO | lightbridge.database | - | Starting cloud sync attempt 1/3: 1250 pending row(s) in SQLite.
+2026-12-26 13:01:14 | INFO | lightbridge.database | - | [2026-12-26 13:01:14 IST] MYSQL OK  750 rows (dedup=500, pending=0) | next sync: 2026-12-26 13:31:14 IST (every 1800s, intervals.upload_seconds)
+2026-12-26 13:01:14 | INFO | lightbridge.database | - | Starting cloud sync attempt 1/1: 0 pending row(s) in SQLite.
+2026-12-26 13:01:14 | ERROR | lightbridge.database | - | [2026-12-26 13:01:14 IST] MYSQL FAIL attempt 1/1 (0 pending): Error(-1, 'Simulated internet down', None) | next sync: 2026-12-26 13:31:14 IST (every 1800s, intervals.upload_seconds)
+2026-12-26 13:01:14 | INFO | lightbridge.database | - | Starting cloud sync attempt 1/3: 0 pending row(s) in SQLite.
+2026-12-26 13:01:14 | ERROR | lightbridge.database | - | Requeued 2 unconfirmed synced=1 SQLite row(s) to synced=0; never deleting unconfirmed rows.
+2026-12-26 13:01:14 | WARNING | lightbridge.database | - | Conflict detected for (LOC-0, 2026-12-23 00:00:00): cloud has existing record(s) with different sensor values; keeping conflicting record without overwriting.
+2026-12-26 13:01:14 | INFO | lightbridge.database | - | [2026-12-26 13:01:14 IST] MYSQL OK  2 rows (dedup=0, pending=0) | next sync: 2026-12-26 13:31:14 IST (every 1800s, intervals.upload_seconds)
+2026-12-26 13:01:14 | ERROR | lightbridge.database | - | Skipping reading with missing or empty 'aq_name'.
+2026-12-26 13:01:14 | ERROR | lightbridge.database | - | Unparseable timestamp 'not-a-timestamp'; using current IST time instead.
+2026-12-26 13:01:14 | ERROR | lightbridge.plc | - | Invalid/error sum-read value for GVL_AQI.cr_gnd_co2 (RuntimeError('ADS symbol error')); trying individual read.
+2026-12-26 13:01:14 | ERROR | lightbridge.plc | - | ADS sum-read failed for 192.168.20.52.1.1, falling back to individual reads: Sum read unsupported
+2026-12-26 13:01:14 | ERROR | lightbridge.plc | - | Invalid sensor value for GVL_AQI.cr_gnd_tvoc: 'ERR_STRING'
+2026-12-26 13:01:14 | INFO | lightbridge.mqtt | - | Received on-demand data request from MQTT client.
+2026-12-26 13:01:14 | INFO | lightbridge.database | - | Created composite index idx_lightbridge_air_quality_loc_dttm on lightbridge_air_quality (loc, dttm).
+2026-12-26 13:01:14 | INFO | lightbridge.main | - | [2026-12-26 13:01:14 IST] RECEIVED  PLC (5 rows) | next expected: 2026-12-26 13:11:14 IST (every 600s, intervals.reading_seconds)
+2026-12-26 13:01:14 | INFO | lightbridge.main | - | [2026-12-26 13:01:14 IST] LOCAL OK  5 rows | next save: 2026-12-26 13:11:14 IST (every 600s, intervals.reading_seconds)
+2026-12-26 13:01:14 | ERROR | lightbridge.main | - | Failed to publish on-demand MQTT payload to 'lightbridgeAirQuality' (broker may be disconnected).
+2026-12-26 13:01:14 | INFO | lightbridge.main | - | [2026-12-26 13:01:14 IST] SYNC TRIG | next sync: 2026-12-26 13:31:14 IST (every 1800s, intervals.upload_seconds)
+2026-12-26 13:01:14 | ERROR | lightbridge.plc | - | ADS sum-read failed for 192.168.20.51.1.1, falling back to individual reads: ADS sum-read failed
+2026-12-26 13:01:14 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor10_temp: ADS timeout
+2026-12-26 13:01:14 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor10_rh: ADS timeout
+2026-12-26 13:01:14 | ERROR | lightbridge.plc | - | Stopping reads for unreachable/timed-out controller 192.168.20.51.1.1.
+2026-12-26 13:01:14 | ERROR | lightbridge.plc | - | All sensor parameters failed for FLOOR 10 CRISIL; skipping empty reading.
+2026-12-26 13:01:14 | WARNING | lightbridge.main | - | Initial SQLite write failed; retrying batch immediately...
+2026-12-26 13:01:14 | ERROR | lightbridge.main | - | Failed to save 5 reading(s) to local SQLite; not updating last_read_time and buffering for retry (unsaved data will be lost on restart).
+2026-12-26 13:01:14 | INFO | lightbridge.main | - | Retry succeeded: saved 5 previously failed reading(s) to local SQLite.
+2026-12-26 13:01:14 | INFO | lightbridge.database | - | Starting cloud sync attempt 1/3: 1 pending row(s) in SQLite.
+2026-12-26 13:01:14 | ERROR | lightbridge.database | - | Requeued 1 unconfirmed synced=1 SQLite row(s) to synced=0; never deleting unconfirmed rows.
+2026-12-26 13:01:14 | WARNING | lightbridge.database | - | Conflict detected for (LOC1, 2026-12-26 10:00:00): cloud has existing record(s) with different sensor values; keeping conflicting record without overwriting.
+2026-12-26 13:01:14 | INFO | lightbridge.database | - | [2026-12-26 13:01:14 IST] MYSQL OK  2 rows (dedup=0, pending=0) | next sync: 2026-12-26 13:31:14 IST (every 1800s, intervals.upload_seconds)
+2026-12-26 13:01:14 | INFO | lightbridge.database | - | Starting cloud sync attempt 1/1: 3 pending row(s) in SQLite.
+2026-12-26 13:01:14 | WARNING | lightbridge.database | - | Batch insert failed with record-level error (Out of range value for column 'temp'); falling back to row-by-row insert to isolate invalid record(s).
+2026-12-26 13:01:14 | ERROR | lightbridge.database | - | Isolating invalid record id=2 (loc='BAD-ROW', dttm='2026-12-26 10:00:00'): Out of range value for column 'temp'
+2026-12-26 13:01:14 | INFO | lightbridge.database | - | [2026-12-26 13:01:14 IST] MYSQL OK  2 rows (dedup=0, pending=0) | next sync: 2026-12-26 13:31:14 IST (every 1800s, intervals.upload_seconds)
+2026-12-26 13:01:14 | INFO | lightbridge.main | - | [2026-12-26 13:01:14 IST] RECEIVED  PLC (5 rows) | next expected: 2026-12-26 13:11:14 IST (every 600s, intervals.reading_seconds)
+2026-12-26 13:01:14 | INFO | lightbridge.main | - | [2026-12-26 13:01:14 IST] LOCAL OK  5 rows | next save: 2026-12-26 13:11:14 IST (every 600s, intervals.reading_seconds)
+2026-12-26 13:01:14 | INFO | lightbridge.main | - | [2026-12-26 13:01:14 IST] SYNC TRIG | next sync: 2026-12-26 13:31:14 IST (every 1800s, intervals.upload_seconds)
+2026-12-26 13:01:14 | INFO | lightbridge.database | - | Starting cloud sync attempt 1/1: 5 pending row(s) in SQLite.
+2026-12-26 13:01:14 | INFO | lightbridge.database | - | [2026-12-26 13:01:14 IST] MYSQL OK  1 rows (dedup=4, pending=0) | next sync: 2026-12-26 13:31:14 IST (every 1800s, intervals.upload_seconds)

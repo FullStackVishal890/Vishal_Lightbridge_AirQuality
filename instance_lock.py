@@ -16,12 +16,13 @@ class SingleInstanceLock:
     def acquire(self) -> bool:
         """Acquire the lock. Returns True if acquired, False if another instance holds it."""
         if os.name == "nt":
-            kernel32 = ctypes.windll.kernel32
+            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
             mutex_name = f"Local\\{self.name}"
+            ctypes.set_last_error(0)
             handle = kernel32.CreateMutexW(None, False, mutex_name)
             if not handle:
                 return False
-            last_err = kernel32.GetLastError()
+            last_err = ctypes.get_last_error()
             # ERROR_ALREADY_EXISTS == 183
             if last_err == 183:
                 kernel32.CloseHandle(handle)
