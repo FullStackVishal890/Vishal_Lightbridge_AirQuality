@@ -1,15 +1,15 @@
 {
   "database": {
-    "host": "CHANGE_ME",
-    "user": "CHANGE_ME",
-    "password": "CHANGE_ME",
-    "database": "CHANGE_ME"
+    "host": "claypot-db-instance.ci3ywfy1btrn.ap-south-1.rds.amazonaws.com",
+    "user": "claypot_db_user",
+    "password": "Claypot#2202$",
+    "database": "lightbridge_db"
   },
   "mqtt": {
-    "server_url": "CHANGE_ME",
+    "server_url": "mqtt://fortuitous-optician.cloudmqtt.com",
     "port": 1883,
-    "user": "CHANGE_ME",
-    "pass": "CHANGE_ME",
+    "user": "geopcxoy",
+    "pass": "osn07Rx4Eu-C",
     "use_tls": false
   },
   "plc": {
@@ -67,6 +67,6 @@
     "user": "claypot_db_user",
     "password": "Claypot#2202$",
     "database": "lightbridge_db",
-    "table": "test_lightbridge_AQI"
+    "table": "test_lightbridge_air_quality"
   }
 }
