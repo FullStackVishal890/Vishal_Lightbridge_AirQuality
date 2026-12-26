@@ -22,6 +22,14 @@ APP_DIR = (
 
 _env_loaded = False
 
+_PLC_NET_ID_ENV_MAP: Dict[str, str] = {
+    "CRISIL-AQI-GROUND-FLOOR-CX": "PLC_CRISIL_GROUND_NET_ID",
+    "GROUND-FLOOR-NON-CRISIL-CX": "PLC_NON_CRISIL_GROUND_NET_ID",
+    "2ND-FLOOR-AQI-CX": "PLC_2ND_FLOOR_NET_ID",
+    "3RD-FLOOR-AQI-PLC-CX": "PLC_3RD_FLOOR_NET_ID",
+    "10THFLR-CRISIL-PLC": "PLC_10TH_FLOOR_NET_ID",
+}
+
 
 def load_env_once(env_path: Optional[str] = None) -> str:
     """Load .env from the application's own folder once, without overriding system env vars."""
@@ -139,6 +147,33 @@ def _apply_env_section(
             section[json_key] = val
 
 
+def _apply_plc_net_ids(data: Dict[str, Any], errors: List[str]) -> None:
+    """Populate missing PLC controller_net_id values from environment variables."""
+    plc_section = data.get("plc")
+    if not isinstance(plc_section, dict):
+        return
+    controllers = plc_section.get("controllers")
+    if not isinstance(controllers, list):
+        return
+
+    for ctrl in controllers:
+        if not isinstance(ctrl, dict):
+            continue
+        name = ctrl.get("controller_name")
+        if ctrl.get("controller_net_id") not in (None, ""):
+            if str(ctrl["controller_net_id"]).strip().upper() in ("CHANGE_ME", "REPLACE_ME"):
+                errors.append(f"placeholder in 'plc.controllers[{name}].controller_net_id'")
+            continue
+        env_var = _PLC_NET_ID_ENV_MAP.get(str(name))
+        if not env_var:
+            continue
+        raw = os.environ.get(env_var)
+        if raw is None or not raw.strip():
+            errors.append(f"missing required environment variable '{env_var}'")
+        else:
+            ctrl["controller_net_id"] = raw.strip()
+
+
 def _validate_keys(
     data: Dict[str, Any],
     section_name: str,
@@ -240,6 +275,7 @@ def load_config(config_path: Optional[str] = None) -> Dict[str, Any]:
             errors,
             required=False,
         )
+        _apply_plc_net_ids(data, errors)
         _apply_env_section(
             data,
             "aws_sync_database",
@@ -253,6 +289,7 @@ def load_config(config_path: Optional[str] = None) -> Dict[str, Any]:
             errors,
             required=False,
         )
+        _apply_plc_net_ids(data, errors)
 
     if not use_env_overlay or (isinstance(data.get("database"), dict) and not errors):
         _validate_keys(

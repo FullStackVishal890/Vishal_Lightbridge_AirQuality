@@ -85,12 +85,12 @@ parameter_list: List[Dict[str, Any]] = [
         "controllers": [
             _build_controller(
                 "CRISIL-AQI-GROUND-FLOOR-CX",
-                "192.168.20.52.1.1",
+                "",
                 [("aq1", "FLOOR GROUND CRISIL", "cr_gnd")],
             ),
             _build_controller(
                 "GROUND-FLOOR-NON-CRISIL-CX",
-                "192.168.20.63.1.1",
+                "",
                 [
                     ("aq2", "FLOOR GROUND NON-CRISIL", "gnd"),
                     ("aq3", "FLOOR GROUND LIFT LOBBY NON-CRISIL", "gnd_ll"),
@@ -98,7 +98,7 @@ parameter_list: List[Dict[str, Any]] = [
             ),
             _build_controller(
                 "2ND-FLOOR-AQI-CX",
-                "192.168.20.66.1.1",
+                "",
                 [
                     ("aq4", "FLOOR 2 NON-CRISIL", "floor2"),
                     ("aq5", "FLOOR 4 NON-CRISIL", "floor4"),
@@ -108,7 +108,7 @@ parameter_list: List[Dict[str, Any]] = [
             ),
             _build_controller(
                 "3RD-FLOOR-AQI-PLC-CX",
-                "192.168.20.67.1.1",
+                "",
                 [
                     ("aq8", "FLOOR 3 NON-CRISIL", "floor3"),
                     ("aq9", "FLOOR 5 NON-CRISIL", "floor5"),
@@ -118,7 +118,7 @@ parameter_list: List[Dict[str, Any]] = [
             ),
             _build_controller(
                 "10THFLR-CRISIL-PLC",
-                "192.168.20.51.1.1",
+                "",
                 [
                     ("aq12", "FLOOR 10 CRISIL", "floor10"),
                     ("aq13", "FLOOR 11 CRISIL", "floor11"),

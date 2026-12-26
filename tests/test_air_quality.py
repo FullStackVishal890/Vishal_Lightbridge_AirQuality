@@ -37,6 +37,16 @@ def _ensure_test_config(tmp_path_factory):
                     "pass": "mock_mqtt_pass",
                     "use_tls": False,
                 },
+                "plc": {
+                    "controller_port": 851,
+                    "controllers": [
+                        {"controller_name": "CRISIL-AQI-GROUND-FLOOR-CX", "controller_net_id": "10.0.0.1.1.1"},
+                        {"controller_name": "GROUND-FLOOR-NON-CRISIL-CX", "controller_net_id": "10.0.0.2.1.1"},
+                        {"controller_name": "2ND-FLOOR-AQI-CX", "controller_net_id": "10.0.0.3.1.1"},
+                        {"controller_name": "3RD-FLOOR-AQI-PLC-CX", "controller_net_id": "10.0.0.4.1.1"},
+                        {"controller_name": "10THFLR-CRISIL-PLC", "controller_net_id": "10.0.0.5.1.1"},
+                    ],
+                },
             }
         ),
         encoding="utf-8",

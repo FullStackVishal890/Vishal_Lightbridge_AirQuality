@@ -5,27 +5,21 @@
   },
   "plc": {
     "controller_port": 851,
-    "control_net_id": "CHANGE_ME",
     "controllers": [
       {
-        "controller_name": "CRISIL-AQI-GROUND-FLOOR-CX",
-        "controller_net_id": "CHANGE_ME"
+        "controller_name": "CRISIL-AQI-GROUND-FLOOR-CX"
       },
       {
-        "controller_name": "GROUND-FLOOR-NON-CRISIL-CX",
-        "controller_net_id": "CHANGE_ME"
+        "controller_name": "GROUND-FLOOR-NON-CRISIL-CX"
       },
       {
-        "controller_name": "2ND-FLOOR-AQI-CX",
-        "controller_net_id": "CHANGE_ME"
+        "controller_name": "2ND-FLOOR-AQI-CX"
       },
       {
-        "controller_name": "3RD-FLOOR-AQI-PLC-CX",
-        "controller_net_id": "CHANGE_ME"
+        "controller_name": "3RD-FLOOR-AQI-PLC-CX"
       },
       {
-        "controller_name": "10THFLR-CRISIL-PLC",
-        "controller_net_id": "CHANGE_ME"
+        "controller_name": "10THFLR-CRISIL-PLC"
       }
     ]
   },

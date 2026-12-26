@@ -4367,3 +4367,122 @@
 2026-12-26 14:14:19 | INFO | lightbridge.main | - | [ALERT]        Test alert generated (1 saved locally) for lightbridge_db.lightbridge_air_quality_alert.
 2026-12-26 14:14:19 | INFO | lightbridge.database | - | [ALERT]        1 sent, 1 inserted into lightbridge_db.lightbridge_air_quality_alert (duplicates skipped: 0). Pending: 0. Next: 14:44:19
 2026-12-26 14:14:19 | CRITICAL | lightbridge.supervisor | - | Worker exited with configuration error (code 2); stopping supervisor instead of restarting.
+2026-12-26 15:01:42 | ERROR | lightbridge.plc | - | Controller 192.168.20.52.1.1 unreachable on startup: PLC 1 offline
+2026-12-26 15:01:42 | INFO | lightbridge.plc | - | Controller 192.168.20.63.1.1 available=True
+2026-12-26 15:01:42 | INFO | lightbridge.plc | - | Controller 192.168.20.67.1.1 available=True
+2026-12-26 15:01:42 | INFO | lightbridge.plc | - | Controller 192.168.20.66.1.1 available=True
+2026-12-26 15:01:42 | INFO | lightbridge.plc | - | Controller 192.168.20.51.1.1 available=True
+2026-12-26 15:01:42 | ERROR | lightbridge.plc | - | Unable to connect to PLC 192.168.20.52.1.1: PLC 1 offline
+2026-12-26 15:01:42 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.gnd_co2: CO2 sensor read timeout
+2026-12-26 15:01:42 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.gnd_ll_co2: CO2 sensor read timeout
+2026-12-26 15:01:42 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor2_co2: CO2 sensor read timeout
+2026-12-26 15:01:42 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor4_co2: CO2 sensor read timeout
+2026-12-26 15:01:42 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor6_co2: CO2 sensor read timeout
+2026-12-26 15:01:42 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor8_co2: CO2 sensor read timeout
+2026-12-26 15:01:42 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor3_co2: CO2 sensor read timeout
+2026-12-26 15:01:42 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor5_co2: CO2 sensor read timeout
+2026-12-26 15:01:42 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor7_co2: CO2 sensor read timeout
+2026-12-26 15:01:42 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor9_co2: CO2 sensor read timeout
+2026-12-26 15:01:42 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor10_co2: CO2 sensor read timeout
+2026-12-26 15:01:42 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor11_co2: CO2 sensor read timeout
+2026-12-26 15:01:42 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor12_co2: CO2 sensor read timeout
+2026-12-26 15:01:42 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor13_co2: CO2 sensor read timeout
+2026-12-26 15:01:42 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor14_co2: CO2 sensor read timeout
+2026-12-26 15:01:42 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor15_co2: CO2 sensor read timeout
+2026-12-26 15:01:42 | ERROR | lightbridge.plc | - | Controller 192.168.20.52.1.1 unreachable on startup: All offline
+2026-12-26 15:01:42 | ERROR | lightbridge.plc | - | Controller 192.168.20.63.1.1 unreachable on startup: All offline
+2026-12-26 15:01:42 | ERROR | lightbridge.plc | - | Controller 192.168.20.66.1.1 unreachable on startup: All offline
+2026-12-26 15:01:42 | ERROR | lightbridge.plc | - | Controller 192.168.20.67.1.1 unreachable on startup: All offline
+2026-12-26 15:01:42 | ERROR | lightbridge.plc | - | Controller 192.168.20.51.1.1 unreachable on startup: All offline
+2026-12-26 15:01:42 | ERROR | lightbridge.database | - | [ERROR]        Cloud upload to d.lightbridge_air_quality failed (Simulated internet down). 1 pending. Retrying in 2s (at 15:01:44).
+2026-12-26 15:01:44 | ERROR | lightbridge.database | - | [ERROR]        Cloud upload to d.lightbridge_air_quality failed (Simulated internet down). 1 pending. Retrying in 4s (at 15:01:48).
+2026-12-26 15:01:48 | ERROR | lightbridge.database | - | [ERROR]        Cloud upload to d.lightbridge_air_quality failed (Simulated internet down). 1 pending in SQLite. Next upload: 15:31:48.
+2026-12-26 15:01:48 | INFO | lightbridge.database | - | [CLOUD UPLOAD] 2 sent, 1 inserted into d.lightbridge_air_quality (duplicates skipped: 1). Pending: 0. Next: 15:31:48
+2026-12-26 15:01:49 | INFO | lightbridge.main | - | [PLC READ]     5 readings from 5 controllers. Next: 15:11:49
+2026-12-26 15:01:49 | INFO | lightbridge.main | - | [LOCAL SAVE]   5 readings saved locally. Next: 15:11:49
+2026-12-26 15:01:49 | INFO | lightbridge.main | - | [ALERT]        none
+2026-12-26 15:01:49 | INFO | lightbridge.main | - | [PLC READ]     5 readings from 5 controllers. Next: 15:11:49
+2026-12-26 15:01:49 | INFO | lightbridge.main | - | [LOCAL SAVE]   5 readings saved locally. Next: 15:11:49
+2026-12-26 15:01:49 | INFO | lightbridge.main | - | [ALERT]        none
+2026-12-26 15:01:49 | INFO | lightbridge.main | - | [PLC READ]     5 readings from 5 controllers. Next: 15:11:49
+2026-12-26 15:01:49 | INFO | lightbridge.main | - | [LOCAL SAVE]   5 readings saved locally. Next: 15:11:49
+2026-12-26 15:01:49 | INFO | lightbridge.main | - | [ALERT]        none
+2026-12-26 15:01:49 | INFO | lightbridge.database | - | [ALERT]        none
+2026-12-26 15:01:49 | INFO | lightbridge.mqtt | - | [MQTT]         Connecting to mqtt://fortuitous-optician.cloudmqtt.com:1883...
+2026-12-26 15:01:49 | ERROR | lightbridge.mqtt | - | Ignoring unsupported/disabled MQTT topic 'octopus-fan-command' (read-only mode).
+2026-12-26 15:01:49 | ERROR | lightbridge.mqtt | - | Ignoring unsupported/disabled MQTT topic 'quantumPeripheralLightsCommand' (read-only mode).
+2026-12-26 15:01:49 | INFO | lightbridge.mqtt | - | Received on-demand data request from MQTT client.
+2026-12-26 15:01:49 | INFO | lightbridge.mqtt | - | [MQTT]         Connected to mqtt://fortuitous-optician.cloudmqtt.com:1883
+2026-12-26 15:01:49 | ERROR | lightbridge.mqtt | - | MQTT publish skipped on 'lightbridgeAirQuality': broker not connected.
+2026-12-26 15:01:49 | ERROR | lightbridge.test | PLC1 | same error
+2026-12-26 15:01:49 | INFO | lightbridge.test | PLC1 | recovered (after 1 suppressed error(s))
+2026-12-26 15:01:49 | INFO | lightbridge.supervisor | - | Started worker PID=17104: C:\Program Files\Python314\python.exe -c import sys; sys.exit(1)
+2026-12-26 15:01:49 | ERROR | lightbridge.supervisor | - | Worker exited unexpectedly with code 1; restarting in 0.1s (rapid_restarts=1)...
+2026-12-26 15:01:49 | INFO | lightbridge.supervisor | - | Started worker PID=2720: C:\Program Files\Python314\python.exe -c import sys; sys.exit(1)
+2026-12-26 15:01:49 | INFO | lightbridge.supervisor | - | Started worker PID=22108: C:\Program Files\Python314\python.exe -c import time; time.sleep(60)
+2026-12-26 15:01:50 | ERROR | lightbridge.supervisor | - | Worker heartbeat stale (age=Nones > 0.3s); killing frozen worker and restarting in 0.1s...
+2026-12-26 15:01:50 | INFO | lightbridge.supervisor | - | Started worker PID=14868: C:\Program Files\Python314\python.exe -c import time; time.sleep(60)
+2026-12-26 15:01:50 | INFO | lightbridge.database | - | Legacy local MySQL migration complete: 1 migrated, 1 skipped.
+2026-12-26 15:01:50 | INFO | lightbridge.web_service | - | Connecting to AWS for zone data (client=15, location=7, zone=11)...
+2026-12-26 15:01:50 | WARNING | lightbridge.web_service | - | No data available from the AWS server.
+2026-12-26 15:01:50 | INFO | lightbridge.plc | - | Controller 192.168.20.52.1.1 connection recovered.
+2026-12-26 15:01:50 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_temp: Sensor disconnected
+2026-12-26 15:01:50 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_rh: Sensor disconnected
+2026-12-26 15:01:50 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_co2: Sensor disconnected
+2026-12-26 15:01:50 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_pm25: Sensor disconnected
+2026-12-26 15:01:50 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_pm10: Sensor disconnected
+2026-12-26 15:01:50 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.cr_gnd_tvoc: Sensor disconnected
+2026-12-26 15:01:50 | ERROR | lightbridge.plc | - | All sensor parameters failed for FLOOR GROUND CRISIL; skipping empty reading.
+2026-12-26 15:01:50 | INFO | lightbridge.database | - | [CLOUD UPLOAD] 60 sent, 60 inserted into d.lightbridge_air_quality (duplicates skipped: 0). Pending: 0. Next: 15:31:50
+2026-12-26 15:01:50 | WARNING | lightbridge.database | - | SQLite unsynced backlog is growing (1250 pending row(s)); keeping all unsynced rows until cloud sync succeeds.
+2026-12-26 15:01:50 | ERROR | lightbridge.database | - | [ERROR]        Cloud upload to d.lightbridge_air_quality failed (Simulated commit failure). 1250 pending. Retrying in 2s (at 15:01:52).
+2026-12-26 15:01:52 | WARNING | lightbridge.database | - | SQLite unsynced backlog is growing (1250 pending row(s)); keeping all unsynced rows until cloud sync succeeds.
+2026-12-26 15:01:52 | ERROR | lightbridge.database | - | [ERROR]        Cloud upload to d.lightbridge_air_quality failed (Simulated commit failure). 1250 pending. Retrying in 4s (at 15:01:56).
+2026-12-26 15:01:56 | WARNING | lightbridge.database | - | SQLite unsynced backlog is growing (1250 pending row(s)); keeping all unsynced rows until cloud sync succeeds.
+2026-12-26 15:01:56 | ERROR | lightbridge.database | - | [ERROR]        Cloud upload to d.lightbridge_air_quality failed (Simulated commit failure). 1250 pending in SQLite. Next upload: 15:31:56.
+2026-12-26 15:01:56 | WARNING | lightbridge.database | - | SQLite unsynced backlog is growing (1250 pending row(s)); keeping all unsynced rows until cloud sync succeeds.
+2026-12-26 15:01:56 | ERROR | lightbridge.database | - | [ERROR]        Cloud upload to d.lightbridge_air_quality failed (Simulated crash before SQLite delete). 1250 pending. Retrying in 2s (at 15:01:58).
+2026-12-26 15:01:58 | WARNING | lightbridge.database | - | SQLite unsynced backlog is growing (1250 pending row(s)); keeping all unsynced rows until cloud sync succeeds.
+2026-12-26 15:01:58 | ERROR | lightbridge.database | - | [ERROR]        Cloud upload to d.lightbridge_air_quality failed (Simulated crash before SQLite delete). 1250 pending. Retrying in 4s (at 15:02:02).
+2026-12-26 15:02:02 | WARNING | lightbridge.database | - | SQLite unsynced backlog is growing (1250 pending row(s)); keeping all unsynced rows until cloud sync succeeds.
+2026-12-26 15:02:02 | ERROR | lightbridge.database | - | [ERROR]        Cloud upload to d.lightbridge_air_quality failed (Simulated crash before SQLite delete). 1250 pending in SQLite. Next upload: 15:32:02.
+2026-12-26 15:02:02 | INFO | lightbridge.database | - | [CLOUD UPLOAD] 1250 sent, 750 inserted into d.lightbridge_air_quality (duplicates skipped: 500). Pending: 0. Next: 15:32:02
+2026-12-26 15:02:02 | ERROR | lightbridge.database | - | [ERROR]        Cloud upload to d.lightbridge_air_quality failed (Simulated internet down). 0 pending in SQLite. Next upload: 15:32:02.
+2026-12-26 15:02:02 | ERROR | lightbridge.database | - | Requeued 2 unconfirmed synced=1 SQLite row(s) to synced=0; never deleting unconfirmed rows.
+2026-12-26 15:02:02 | WARNING | lightbridge.database | - | Conflict detected for (LOC-0, 2026-12-23 00:00:00): cloud has existing record(s) with different sensor values; keeping conflicting record without overwriting.
+2026-12-26 15:02:02 | INFO | lightbridge.database | - | [CLOUD UPLOAD] 2 sent, 2 inserted into d.lightbridge_air_quality (duplicates skipped: 0). Pending: 0. Next: 15:32:02
+2026-12-26 15:02:02 | ERROR | lightbridge.database | - | Skipping reading with missing or empty 'aq_name'.
+2026-12-26 15:02:02 | ERROR | lightbridge.database | - | Unparseable timestamp 'not-a-timestamp'; using current IST time instead.
+2026-12-26 15:02:02 | ERROR | lightbridge.plc | - | Invalid/error sum-read value for GVL_AQI.cr_gnd_co2 (RuntimeError('ADS symbol error')); trying individual read.
+2026-12-26 15:02:02 | ERROR | lightbridge.plc | - | ADS sum-read failed for 192.168.20.52.1.1, falling back to individual reads: Sum read unsupported
+2026-12-26 15:02:02 | ERROR | lightbridge.plc | - | Invalid sensor value for GVL_AQI.cr_gnd_tvoc: 'ERR_STRING'
+2026-12-26 15:02:03 | INFO | lightbridge.mqtt | - | Received on-demand data request from MQTT client.
+2026-12-26 15:02:03 | INFO | lightbridge.main | - | [PLC READ]     5 readings from 5 controllers. Next: 15:12:03
+2026-12-26 15:02:03 | INFO | lightbridge.main | - | [LOCAL SAVE]   5 readings saved locally. Next: 15:12:03
+2026-12-26 15:02:03 | INFO | lightbridge.main | - | [ALERT]        none
+2026-12-26 15:02:03 | ERROR | lightbridge.main | - | [ERROR]        MQTT publish to 'lightbridgeAirQuality' failed (broker disconnected). Retrying on next request.
+2026-12-26 15:02:03 | INFO | lightbridge.database | - | [ALERT]        none
+2026-12-26 15:02:03 | ERROR | lightbridge.plc | - | ADS sum-read failed for 192.168.20.51.1.1, falling back to individual reads: ADS sum-read failed
+2026-12-26 15:02:03 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor10_temp: ADS timeout
+2026-12-26 15:02:03 | ERROR | lightbridge.plc | - | Error reading GVL_AQI.floor10_rh: ADS timeout
+2026-12-26 15:02:03 | ERROR | lightbridge.plc | - | Stopping reads for unreachable/timed-out controller 192.168.20.51.1.1.
+2026-12-26 15:02:03 | ERROR | lightbridge.plc | - | All sensor parameters failed for FLOOR 10 CRISIL; skipping empty reading.
+2026-12-26 15:02:03 | INFO | lightbridge.main | - | [PLC READ]     5 readings from 5 controllers. Next: 15:12:03
+2026-12-26 15:02:03 | WARNING | lightbridge.main | - | [ERROR]        Initial SQLite write failed; retrying immediately.
+2026-12-26 15:02:03 | ERROR | lightbridge.main | - | [ERROR]        SQLite save failed for 5 reading(s); buffering for retry in 2s.
+2026-12-26 15:02:03 | INFO | lightbridge.main | - | Retry succeeded: saved 5 previously failed reading(s) to local SQLite.
+2026-12-26 15:02:03 | ERROR | lightbridge.database | - | Requeued 1 unconfirmed synced=1 SQLite row(s) to synced=0; never deleting unconfirmed rows.
+2026-12-26 15:02:03 | WARNING | lightbridge.database | - | Conflict detected for (LOC1, 2026-12-26 10:00:00): cloud has existing record(s) with different sensor values; keeping conflicting record without overwriting.
+2026-12-26 15:02:03 | INFO | lightbridge.database | - | [CLOUD UPLOAD] 2 sent, 2 inserted into d.lightbridge_air_quality (duplicates skipped: 0). Pending: 0. Next: 15:32:03
+2026-12-26 15:02:03 | WARNING | lightbridge.database | - | Batch insert failed with record-level error (Out of range value for column 'temp'); falling back to row-by-row insert to isolate invalid record(s).
+2026-12-26 15:02:03 | ERROR | lightbridge.database | - | [ERROR]        Isolating invalid reading id=2 (loc='BAD-ROW', dttm='2026-12-26 10:00:00'): Out of range value for column 'temp'
+2026-12-26 15:02:03 | INFO | lightbridge.database | - | [CLOUD UPLOAD] 3 sent, 2 inserted into d.lightbridge_air_quality (duplicates skipped: 0). Pending: 0. Next: 15:32:03
+2026-12-26 15:02:03 | INFO | lightbridge.main | - | [PLC READ]     5 readings from 5 controllers. Next: 15:12:03
+2026-12-26 15:02:03 | INFO | lightbridge.main | - | [LOCAL SAVE]   5 readings saved locally. Next: 15:12:03
+2026-12-26 15:02:03 | INFO | lightbridge.main | - | [ALERT]        none
+2026-12-26 15:02:03 | INFO | lightbridge.database | - | [CLOUD UPLOAD] 5 sent, 1 inserted into d.lightbridge_air_quality (duplicates skipped: 4). Pending: 0. Next: 15:32:03
+2026-12-26 15:02:03 | ERROR | lightbridge.database | - | [ERROR]        Alert upload to d.lightbridge_air_quality_alert failed (connection refused). 1 pending in SQLite. Next upload: 15:32:03.
+2026-12-26 15:02:03 | INFO | lightbridge.database | - | [ALERT]        1 sent, 1 inserted into d.lightbridge_air_quality_alert (duplicates skipped: 0). Pending: 0. Next: 15:32:03
+2026-12-26 15:02:03 | INFO | lightbridge.main | - | [ALERT]        Test alert generated (1 saved locally) for lightbridge_db.lightbridge_air_quality_alert.
+2026-12-26 15:02:03 | INFO | lightbridge.database | - | [ALERT]        1 sent, 1 inserted into lightbridge_db.lightbridge_air_quality_alert (duplicates skipped: 0). Pending: 0. Next: 15:32:03
+2026-12-26 15:02:03 | CRITICAL | lightbridge.supervisor | - | Worker exited with configuration error (code 2); stopping supervisor instead of restarting.
