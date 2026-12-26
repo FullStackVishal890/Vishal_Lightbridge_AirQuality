@@ -3,7 +3,7 @@
     "host": "CHANGE_ME",
     "user": "CHANGE_ME",
     "password": "CHANGE_ME",
-    "database": "lightbridge_db"
+    "database": "CHANGE_ME"
   },
   "mqtt": {
     "server_url": "CHANGE_ME",
@@ -14,7 +14,7 @@
   },
   "plc": {
     "controller_port": 851,
-    "plc_val_prefix": ".",
+    "control_net_id": "CHANGE_ME",
     "controllers": [
       {
         "controller_name": "CRISIL-AQI-GROUND-FLOOR-CX",
@@ -59,14 +59,13 @@
   "local_mysql_migration": {
     "host": "localhost",
     "user": "root",
-    "password": "root",
+    "password": "CHANGE_ME",
     "database": "lightbridge_db"
   },
   "aws_sync_database": {
     "host": "CHANGE_ME",
     "user": "CHANGE_ME",
     "password": "CHANGE_ME",
-    "database": "lightbridge_db",
-    "table": "test_lightbridge_air_quality"
+    "database": "CHANGE_ME"
   }
 }
