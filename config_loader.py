@@ -53,7 +53,7 @@ load_env_once()
 
 
 def resolve_config_path(explicit_path: Optional[str] = None) -> str:
-    """Return the path to config.json, checking env var, ../config.json, then ./config.json."""
+    """Return the path to config.json, checking env var, ./config.json, then ../config.json."""
     if explicit_path:
         return explicit_path
 
@@ -61,17 +61,17 @@ def resolve_config_path(explicit_path: Optional[str] = None) -> str:
     if env_path:
         return env_path
 
-    parent_path = os.path.join(PARENT_DIR, "config.json")
-    try:
-        if os.path.isfile(parent_path) and os.access(parent_path, os.R_OK):
-            return parent_path
-    except OSError:
-        pass
-
     local_path = os.path.join(APP_DIR, "config.json")
     try:
         if os.path.isfile(local_path):
             return local_path
+    except OSError:
+        pass
+
+    parent_path = os.path.join(PARENT_DIR, "config.json")
+    try:
+        if os.path.isfile(parent_path) and os.access(parent_path, os.R_OK):
+            return parent_path
     except OSError:
         pass
 
