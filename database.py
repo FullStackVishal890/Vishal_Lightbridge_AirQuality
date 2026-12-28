@@ -18,7 +18,7 @@ DEFAULT_SQLITE_PATH = os.path.join(PROJECT_DIR, "data", "lightbridge_air_quality
 local_table = "local_lightbridge_air_quality"
 local_alerts_table = "local_lightbridge_air_quality_alert"
 cloud_table = "lightbridge_air_quality"
-cloud_alerts_table = "lightbridge_air_quality_alert"
+cloud_alerts_table = "lightbridge_alerts"
 
 _logger = get_logger("database")
 _rate_logger = RateLimitedLogger()

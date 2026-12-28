@@ -1,7 +1,7 @@
 {
   "database": {
     "table": "lightbridge_air_quality",
-    "alerts_table": "lightbridge_air_quality_alert"
+    "alerts_table": "lightbridge_alerts"
   },
   "plc": {
     "controller_port": 851,
@@ -43,6 +43,6 @@
   },
   "aws_sync_database": {
     "table": "lightbridge_air_quality",
-    "alerts_table": "lightbridge_air_quality_alert"
+    "alerts_table": "lightbridge_alerts"
   }
 }

@@ -1,7 +1,7 @@
 {
   "database": {
-    "table": "test_lightbridge_air_quality",
-    "alerts_table": "test_lightbridge_air_quality_alert"
+    "table": "lightbridge_air_quality",
+    "alerts_table": "lightbridge_alerts"
   },
   "plc": {
     "controller_port": 851,
@@ -43,8 +43,8 @@
     "error_cooldown_seconds": 300
   },
   "aws_sync_database": {
-    "table": "test_lightbridge_air_quality",
-    "alerts_table": "test_lightbridge_air_quality_alert"
+    "table": "lightbridge_air_quality",
+    "alerts_table": "lightbridge_alerts"
   },
   "alerts": {
     "thresholds": {

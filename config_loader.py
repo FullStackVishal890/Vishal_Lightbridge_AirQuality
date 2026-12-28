@@ -111,8 +111,9 @@ def _apply_env_section(
     mapping: Dict[str, tuple],
     errors: List[str],
     required: bool = True,
+    override_keys: Optional[set] = None,
 ) -> None:
-    """Populate missing keys in data[section_name] from environment variables."""
+    """Populate missing keys (or specified override_keys) in data[section_name] from env vars."""
     section = data.get(section_name)
     if section is None:
         if not required and not any(os.environ.get(spec[0]) for spec in mapping.values()):
@@ -123,11 +124,14 @@ def _apply_env_section(
         errors.append(f"missing or invalid object '{section_name}'")
         return
 
+    overrides = override_keys or set()
     for json_key, (env_var, val_type, is_required, default_val) in mapping.items():
-        if json_key in section and section[json_key] not in (None, ""):
-            continue
         raw = os.environ.get(env_var)
-        if raw is None or not raw.strip():
+        has_env = raw is not None and bool(raw.strip())
+        if json_key in section and section[json_key] not in (None, ""):
+            if not (json_key in overrides and has_env):
+                continue
+        if not has_env:
             if default_val is not None:
                 section[json_key] = default_val
             elif is_required:
@@ -245,9 +249,12 @@ def load_config(config_path: Optional[str] = None) -> Dict[str, Any]:
                 "user": ("DB_USER", str, True, None),
                 "password": ("DB_PASSWORD", str, True, None),
                 "database": ("DB_NAME", str, True, None),
+                "table": ("DB_TABLE", str, False, None),
+                "alerts_table": ("DB_ALERTS_TABLE", str, False, None),
             },
             errors,
             required=True,
+            override_keys={"table", "alerts_table"},
         )
         _apply_env_section(
             data,
@@ -285,9 +292,12 @@ def load_config(config_path: Optional[str] = None) -> Dict[str, Any]:
                 "user": ("AWS_SYNC_DB_USER", str, False, None),
                 "password": ("AWS_SYNC_DB_PASSWORD", str, False, None),
                 "database": ("AWS_SYNC_DB_NAME", str, False, None),
+                "table": ("AWS_SYNC_DB_TABLE", str, False, None),
+                "alerts_table": ("AWS_SYNC_DB_ALERTS_TABLE", str, False, None),
             },
             errors,
             required=False,
+            override_keys={"table", "alerts_table"},
         )
         _apply_plc_net_ids(data, errors)
 

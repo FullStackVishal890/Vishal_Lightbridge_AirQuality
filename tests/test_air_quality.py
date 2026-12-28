@@ -1213,8 +1213,8 @@ def test_config_tables_and_alerts_end_to_end(tmp_path):
     import main
 
     real_cfg = os.path.join(os.path.dirname(db.__file__), "config.json")
-    assert db.get_cloud_table_name(real_cfg) == "test_lightbridge_air_quality"
-    assert db.get_cloud_alerts_table_name(real_cfg) == "test_lightbridge_air_quality_alert"
+    assert db.get_cloud_table_name(real_cfg) == "lightbridge_air_quality"
+    assert db.get_cloud_alerts_table_name(real_cfg) == "lightbridge_alerts"
     conn_params = db.get_cloud_conn_params(real_cfg)
     assert "table" not in conn_params
     assert "alerts_table" not in conn_params
@@ -1325,15 +1325,17 @@ def test_dotenv_loading_and_validation(tmp_path, monkeypatch):
     )
 
     env_keys = [
-        "DB_HOST", "DB_PORT", "DB_USER", "DB_PASSWORD", "DB_NAME",
+        "DB_HOST", "DB_PORT", "DB_USER", "DB_PASSWORD", "DB_NAME", "DB_TABLE", "DB_ALERTS_TABLE",
         "MQTT_BROKER", "MQTT_PORT", "MQTT_USERNAME", "MQTT_PASSWORD", "MQTT_USE_TLS",
         "LIGHTBRIDGE_CONFIG_PATH",
     ]
     for k in env_keys:
         monkeypatch.delenv(k, raising=False)
 
-    # System env var takes priority over .env
+    # System env var takes priority over .env, and DB_TABLE/DB_ALERTS_TABLE override config.json
     monkeypatch.setenv("DB_HOST", "system-override-host")
+    monkeypatch.setenv("DB_TABLE", "prod_air_quality")
+    monkeypatch.setenv("DB_ALERTS_TABLE", "prod_alerts")
     monkeypatch.setattr(config_loader, "APP_DIR", str(tmp_path))
     monkeypatch.setattr(config_loader, "_env_loaded", False)
 
@@ -1341,6 +1343,8 @@ def test_dotenv_loading_and_validation(tmp_path, monkeypatch):
     assert loaded["database"]["host"] == "system-override-host"
     assert loaded["database"]["port"] == 3307
     assert loaded["database"]["password"] == "Pass#123$word"
+    assert loaded["database"]["table"] == "prod_air_quality"
+    assert loaded["database"]["alerts_table"] == "prod_alerts"
     assert loaded["mqtt"]["use_tls"] is False
     assert loaded["mqtt"]["port"] == 1883
 
