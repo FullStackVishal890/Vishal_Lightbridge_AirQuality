@@ -1042,6 +1042,16 @@ def _delete_sqlite_alert_ids(sqlite_conn: sqlite3.Connection, row_ids: Sequence[
     sqlite_conn.commit()
 
 
+def _get_cloud_table_columns(cloud_cursor: Any, table_name: str) -> Set[str]:
+    """Return lowercase column names for a cloud MySQL table, or empty set if unavailable."""
+    try:
+        cloud_cursor.execute(f"SHOW COLUMNS FROM {table_name}")
+        rows = cloud_cursor.fetchall() or []
+        return {str(row[0]).strip().lower() for row in rows if row and row[0]}
+    except mysql.connector.Error:
+        return set()
+
+
 def sync_pending_alerts_to_cloud(
     cloud_conn_params: Optional[Dict[str, Any]] = None,
     sqlite_path: str = DEFAULT_SQLITE_PATH,
@@ -1113,7 +1123,16 @@ def sync_pending_alerts_to_cloud(
             except mysql.connector.Error:
                 pass
 
-            ensure_cloud_index(cloud_cursor, cloud_conn, table_name=target_table)
+            table_cols = _get_cloud_table_columns(cloud_cursor, target_table)
+            use_legacy_alert_schema = (
+                bool(table_cols)
+                and ("loc" not in table_cols or "dttm" not in table_cols)
+                and "dt" in table_cols
+                and "message" in table_cols
+            )
+
+            if not use_legacy_alert_schema:
+                ensure_cloud_index(cloud_cursor, cloud_conn, table_name=target_table)
 
             batches_processed = 0
             while max_batches is None or batches_processed < max_batches:
@@ -1136,59 +1155,107 @@ def sync_pending_alerts_to_cloud(
                 min_dttm = min(r["dttm"] for r in pending_rows)
                 max_dttm = max(r["dttm"] for r in pending_rows)
 
-                cloud_cursor.execute(
-                    f"SELECT loc, dttm, param_name, alert_type "
-                    f"FROM {target_table} WHERE dttm >= %s AND dttm <= %s",
-                    (min_dttm, max_dttm),
-                )
-                existing_keys: Set[Tuple[str, str, str, str]] = {
-                    (str(row[0]), _format_dttm(row[1]), str(row[2]), str(row[3]))
-                    for row in cloud_cursor.fetchall()
-                }
-
                 to_insert: List[Tuple[Any, ...]] = []
                 to_insert_ids: List[int] = []
                 dedup_ids: List[int] = []
                 skipped_count = 0
 
-                for r in pending_rows:
-                    row_id = int(r["id"])
-                    key = (
-                        str(r["loc"]),
-                        _format_dttm(r["dttm"]),
-                        str(r["param_name"]),
-                        str(r["alert_type"]),
+                if use_legacy_alert_schema:
+                    cloud_cursor.execute(
+                        f"SELECT dt, message FROM {target_table} WHERE dt >= %s AND dt <= %s",
+                        (min_dttm, max_dttm),
                     )
-                    if key in existing_keys:
-                        skipped_count += 1
-                        dedup_ids.append(row_id)
-                        continue
-                    existing_keys.add(key)
-                    to_insert_ids.append(row_id)
-                    to_insert.append(
-                        (
-                            r["loc"],
-                            r["dttm"],
-                            r["param_name"],
-                            r["param_value"],
-                            r["threshold_value"],
-                            r["alert_type"],
-                            r["message"],
-                        )
-                    )
+                    existing_legacy_keys: Set[Tuple[str, str]] = {
+                        (_format_dttm(row[0]), str(row[1] or ""))
+                        for row in cloud_cursor.fetchall()
+                    }
+                    insert_cols = ["dt"]
+                    if "type" in table_cols:
+                        insert_cols.append("type")
+                    insert_cols.append("message")
+                    if "ack" in table_cols:
+                        insert_cols.append("ack")
 
-                inserted_count = 0
-                succeeded_insert_ids: List[int] = []
-                if to_insert:
-                    sql_insert = (
-                        f"INSERT INTO {target_table} "
-                        "(loc, dttm, param_name, param_value, threshold_value, alert_type, message) "
-                        "VALUES (%s, %s, %s, %s, %s, %s, %s)"
+                    for r in pending_rows:
+                        row_id = int(r["id"])
+                        msg_text = str(r["message"] or "")
+                        key = (_format_dttm(r["dttm"]), msg_text)
+                        if key in existing_legacy_keys:
+                            skipped_count += 1
+                            dedup_ids.append(row_id)
+                            continue
+                        existing_legacy_keys.add(key)
+                        to_insert_ids.append(row_id)
+                        vals: List[Any] = [r["dttm"]]
+                        if "type" in table_cols:
+                            vals.append(2)
+                        vals.append(msg_text)
+                        if "ack" in table_cols:
+                            vals.append(0)
+                        to_insert.append(tuple(vals))
+
+                    inserted_count = 0
+                    succeeded_insert_ids: List[int] = []
+                    if to_insert:
+                        cols_sql = ", ".join(insert_cols)
+                        placeholders_sql = ", ".join(["%s"] * len(insert_cols))
+                        sql_insert = (
+                            f"INSERT INTO {target_table} ({cols_sql}) "
+                            f"VALUES ({placeholders_sql})"
+                        )
+                        cloud_cursor.executemany(sql_insert, to_insert)
+                        cloud_conn.commit()
+                        inserted_count = len(to_insert)
+                        succeeded_insert_ids = list(to_insert_ids)
+                else:
+                    cloud_cursor.execute(
+                        f"SELECT loc, dttm, param_name, alert_type "
+                        f"FROM {target_table} WHERE dttm >= %s AND dttm <= %s",
+                        (min_dttm, max_dttm),
                     )
-                    cloud_cursor.executemany(sql_insert, to_insert)
-                    cloud_conn.commit()
-                    inserted_count = len(to_insert)
-                    succeeded_insert_ids = list(to_insert_ids)
+                    existing_keys: Set[Tuple[str, str, str, str]] = {
+                        (str(row[0]), _format_dttm(row[1]), str(row[2]), str(row[3]))
+                        for row in cloud_cursor.fetchall()
+                    }
+
+                    for r in pending_rows:
+                        row_id = int(r["id"])
+                        key = (
+                            str(r["loc"]),
+                            _format_dttm(r["dttm"]),
+                            str(r["param_name"]),
+                            str(r["alert_type"]),
+                        )
+                        if key in existing_keys:
+                            skipped_count += 1
+                            dedup_ids.append(row_id)
+                            continue
+                        existing_keys.add(key)
+                        to_insert_ids.append(row_id)
+                        to_insert.append(
+                            (
+                                r["loc"],
+                                r["dttm"],
+                                r["param_name"],
+                                r["param_value"],
+                                r["threshold_value"],
+                                r["alert_type"],
+                                r["message"],
+                            )
+                        )
+
+                    inserted_count = 0
+                    succeeded_insert_ids = []
+                    if to_insert:
+                        sql_insert = (
+                            f"INSERT INTO {target_table} "
+                            "(loc, dttm, param_name, param_value, threshold_value, alert_type, message) "
+                            "VALUES (%s, %s, %s, %s, %s, %s, %s)"
+                        )
+                        cloud_cursor.executemany(sql_insert, to_insert)
+                        cloud_conn.commit()
+                        inserted_count = len(to_insert)
+                        succeeded_insert_ids = list(to_insert_ids)
 
                 _delete_sqlite_alert_ids(sqlite_conn, dedup_ids + succeeded_insert_ids)
                 total_inserted += inserted_count

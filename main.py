@@ -62,7 +62,18 @@ def write_heartbeat(heartbeat_path: str = HEARTBEAT_FILE) -> None:
             tmp_path = f"{heartbeat_path}.tmp"
             with open(tmp_path, "w", encoding="utf-8") as fh:
                 fh.write(f"{time.time():.3f}\n")
-            os.replace(tmp_path, heartbeat_path)
+            last_exc: Optional[OSError] = None
+            for attempt in range(5):
+                try:
+                    os.replace(tmp_path, heartbeat_path)
+                    last_exc = None
+                    break
+                except OSError as exc:
+                    last_exc = exc
+                    if attempt < 4:
+                        time.sleep(0.02)
+            if last_exc is not None:
+                raise last_exc
     except OSError as exc:
         _rate_logger.error(_logger, "heartbeat", f"Failed to write heartbeat: {exc}")
 
